@@ -1,5 +1,6 @@
 blueprint:
   name: Bypass button control (sensor light override)
+  author: jzxandy
   description: |
     Use one or more buttons to override a sensor-light automation through two
     bypass helpers (a "force on" helper and a "force off" helper).
@@ -13,8 +14,6 @@ blueprint:
     Point the sensor light blueprint's "bypass turn on" and "bypass turn off"
     fields at the same two helpers you pick here.
   domain: automation
-  homeassistant:
-    min_version: 2024.10.0
   input:
     buttons:
       name: Button state entities
@@ -85,34 +84,34 @@ mode: restart
 variables:
   transition_delay: !input transition_delay
 
-triggers:
-  - trigger: state
+trigger:
+  - platform: state
     entity_id: !input buttons
     from: !input press_state
     to: !input released_state
     id: short
-  - trigger: state
+  - platform: state
     entity_id: !input buttons
     from: !input press_state
     to: !input long_press_state
     id: long
-  - trigger: state
+  - platform: state
     entity_id: !input bypass_off
     to: "on"
     for: !input force_off_timeout
     id: clear_off
-  - trigger: homeassistant
+  - platform: homeassistant
     event: start
     id: clear_off
 
-actions:
+action:
   - choose:
       # SHORT: back to automatic
       - conditions:
           - condition: trigger
             id: short
         sequence:
-          - action: homeassistant.turn_off
+          - service: homeassistant.turn_off
             target:
               entity_id:
                 - !input bypass_on
@@ -126,12 +125,12 @@ actions:
             entity_id: !input bypass_on
             state: "on"
         sequence:
-          - action: homeassistant.turn_off
+          - service: homeassistant.turn_off
             target:
               entity_id: !input bypass_on
           - delay:
               seconds: "{{ transition_delay }}"
-          - action: homeassistant.turn_on
+          - service: homeassistant.turn_on
             target:
               entity_id: !input bypass_off
 
@@ -140,10 +139,10 @@ actions:
           - condition: trigger
             id: long
         sequence:
-          - action: homeassistant.turn_off
+          - service: homeassistant.turn_off
             target:
               entity_id: !input bypass_off
-          - action: homeassistant.turn_on
+          - service: homeassistant.turn_on
             target:
               entity_id: !input bypass_on
 
@@ -152,6 +151,6 @@ actions:
           - condition: trigger
             id: clear_off
         sequence:
-          - action: homeassistant.turn_off
+          - service: homeassistant.turn_off
             target:
               entity_id: !input bypass_off
