@@ -8,7 +8,8 @@ blueprint:
     (button, door, garage cover and so on) so the LED shows the override no
     matter what caused it. The LED state is also set when Home Assistant starts.
   domain: automation
-  min_version: 2024.10.0
+  homeassistant:
+    min_version: 2024.10.0
   input:
     led_switches:
       name: LED indicator switches
