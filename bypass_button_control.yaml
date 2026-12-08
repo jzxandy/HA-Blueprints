@@ -13,7 +13,8 @@ blueprint:
     Point the sensor light blueprint's "bypass turn on" and "bypass turn off"
     fields at the same two helpers you pick here.
   domain: automation
-  min_version: 2024.10.0
+  homeassistant:
+    min_version: 2024.10.0
   input:
     buttons:
       name: Button state entities
