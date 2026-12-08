@@ -20,6 +20,8 @@ blueprint:
       description: One or more entities whose state goes released -> press -> long press.
       selector:
         entity:
+          domain: sensor
+          integration: mqtt
           multiple: true
     press_state:
       name: Pressed state
