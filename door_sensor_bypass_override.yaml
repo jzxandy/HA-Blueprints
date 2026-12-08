@@ -1,0 +1,119 @@
+
+blueprint:
+  name: Open sensor override (sensor light)
+  author: jzxandy
+  description: |
+    Automatically override a sensor-light automation while one or more
+    selected door contacts or covers are open.
+
+    - Any sensor opens: turn on the bypass ON helper.
+    - All sensors close: wait for the configured delay, then turn off
+      the bypass ON helper.
+    - If another sensor opens during the delay, cancel the pending
+      turn-off and keep the bypass ON helper active.
+
+    Supports binary_sensor entities (on/off) and cover entities
+    (open/closed).
+
+  domain: automation
+
+  input:
+    sensors:
+      name: Door contacts and covers
+      description: >
+        Select one or more door/window contact sensors and/or cover
+        entities. The bypass remains active while any selected
+        entity is open.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+            - domain: cover
+          multiple: true
+
+    bypass_on:
+      name: Bypass ON helper
+      description: >
+        The same helper used in the Sensor Light blueprint's
+        bypass turn on field.
+      selector:
+        entity:
+          filter:
+            domain: input_boolean
+
+    close_delay:
+      name: Closing delay
+      description: >
+        How long to wait after the last sensor closes before
+        returning control to the sensor light automation.
+      default:
+        hours: 0
+        minutes: 0
+        seconds: 30
+      selector:
+        duration:
+
+mode: restart
+max_exceeded: silent
+
+variables:
+  trigger_entities: !input sensors
+
+trigger:
+  # Binary sensor opens
+  - platform: state
+    entity_id: !input sensors
+    to: "on"
+    id: opened
+
+  # Cover opens
+  - platform: state
+    entity_id: !input sensors
+    to: "open"
+    id: opened
+
+  # Binary sensor closes
+  - platform: state
+    entity_id: !input sensors
+    to: "off"
+    id: closed
+
+  # Cover closes
+  - platform: state
+    entity_id: !input sensors
+    to: "closed"
+    id: closed
+
+action:
+  - choose:
+
+      # ANY SENSOR OPENS: activate bypass ON
+      - conditions:
+          - condition: trigger
+            id: opened
+        sequence:
+          - service: homeassistant.turn_on
+            target:
+              entity_id: !input bypass_on
+
+      # SENSOR CLOSES: wait, then check ALL sensors
+      - conditions:
+          - condition: trigger
+            id: closed
+        sequence:
+          - delay: !input close_delay
+
+          - condition: template
+            value_template: >
+              {% set ns = namespace(all_closed=true) %}
+              {% for entity in trigger_entities %}
+                {% set expected = 'closed' if entity.startswith('cover.') else 'off' %}
+                {% if states(entity) != expected %}
+                  {% set ns.all_closed = false %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.all_closed }}
+
+          - service: homeassistant.turn_off
+            target:
+              entity_id: !input bypass_on
