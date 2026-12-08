@@ -29,6 +29,11 @@ Use buttons to override a sensor light automation through bypass ON and OFF help
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2Fbypass_button_control.yaml)
 
+### Bypass door/cover control
+Use sensors to override a sensor light automation through a bypass ON helper. Configurable delay once the sensors return to their "closed" state.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2Fdoor_sensor_bypass_override.yaml)
+
 ### Bypass LED indicator
 Lights one or more LED indicator switches whenever any bypass ON or OFF entity is active.
 
