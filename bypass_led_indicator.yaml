@@ -16,6 +16,7 @@ blueprint:
       selector:
         entity:
           domain: switch
+          integration: mqtt
           multiple: true
     bypass_on_entities:
       name: Bypass ON entities
@@ -23,9 +24,9 @@ blueprint:
       default: []
       selector:
         entity:
-          domain:
-            - input_boolean
-            - switch
+          filter:
+            domain:
+              - input_boolean
           multiple: true
     bypass_off_entities:
       name: Bypass OFF entities
@@ -33,9 +34,9 @@ blueprint:
       default: []
       selector:
         entity:
-          domain:
-            - input_boolean
-            - switch
+          filter:
+            domain:
+              - input_boolean
           multiple: true
 
 mode: restart
