@@ -3,27 +3,21 @@ blueprint:
   name: Open sensor override (sensor light)
   author: jzxandy
   description: |
-    Automatically override a sensor-light automation while one or more
-    selected door contacts or covers are open.
+    Automatically override a sensor-light automation while one or
+    more selected door contacts or covers are open.
 
-    - Any sensor opens: turn on the bypass ON helper.
-    - All sensors close: wait for the configured delay, then turn off
-      the bypass ON helper.
-    - If another sensor opens during the delay, cancel the pending
-      turn-off and keep the bypass ON helper active.
-
-    Supports binary_sensor entities (on/off) and cover entities
-    (open/closed).
+    - Any sensor opens: activate bypass ON if conditions are met.
+    - All sensors close: wait for the configured delay, then clear
+      bypass ON if all sensors remain closed.
+    - A new opening cancels a pending closing delay.
+    - Closing is not restricted by the configured conditions.
 
   domain: automation
 
   input:
     sensors:
       name: Door contacts and covers
-      description: >
-        Select one or more door/window contact sensors and/or cover
-        entities. The bypass remains active while any selected
-        entity is open.
+      description: Select one or more contact sensors and/or covers.
       selector:
         entity:
           filter:
@@ -33,9 +27,7 @@ blueprint:
 
     bypass_on:
       name: Bypass ON helper
-      description: >
-        The same helper used in the Sensor Light blueprint's
-        bypass turn on field.
+      description: Helper used in the Sensor Light blueprint's bypass turn on field.
       selector:
         entity:
           filter:
@@ -43,15 +35,23 @@ blueprint:
 
     close_delay:
       name: Closing delay
-      description: >
-        How long to wait after the last sensor closes before
-        returning control to the sensor light automation.
+      description: Wait time after the last sensor closes before clearing bypass ON.
       default:
         hours: 0
         minutes: 0
         seconds: 30
       selector:
         duration:
+
+    conditions:
+      name: Activation conditions
+      description: >
+        Conditions that must be satisfied before an opening event
+        activates the bypass ON helper. Closing and clearing are
+        not restricted by these conditions.
+      default: []
+      selector:
+        condition:
 
 mode: restart
 max_exceeded: silent
@@ -60,25 +60,21 @@ variables:
   trigger_entities: !input sensors
 
 trigger:
-  # Binary sensor opens
   - platform: state
     entity_id: !input sensors
     to: "on"
     id: opened
 
-  # Cover opens
   - platform: state
     entity_id: !input sensors
     to: "open"
     id: opened
 
-  # Binary sensor closes
   - platform: state
     entity_id: !input sensors
     to: "off"
     id: closed
 
-  # Cover closes
   - platform: state
     entity_id: !input sensors
     to: "closed"
@@ -87,16 +83,18 @@ trigger:
 action:
   - choose:
 
-      # ANY SENSOR OPENS: activate bypass ON
+      # ANY SENSOR OPENS: activate bypass if conditions are met
       - conditions:
           - condition: trigger
             id: opened
+          - condition: and
+            conditions: !input conditions
         sequence:
           - service: homeassistant.turn_on
             target:
               entity_id: !input bypass_on
 
-      # SENSOR CLOSES: wait, then check ALL sensors
+      # SENSOR CLOSES: wait, then check all sensors
       - conditions:
           - condition: trigger
             id: closed
