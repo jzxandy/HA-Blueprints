@@ -1,0 +1,156 @@
+blueprint:
+  name: Bypass button control (sensor light override)
+  description: |
+    Use one or more buttons to override a sensor-light automation through two
+    bypass helpers (a "force on" helper and a "force off" helper).
+
+    - Short press: clear both bypasses (back to the sensor light automation).
+    - Long press: flip between forced on and forced off. From automatic or
+      forced off it forces ON. From forced on it forces OFF, waiting out the
+      sensor light's transition first.
+    - Forced off clears itself after a timeout, and on Home Assistant start.
+
+    Point the sensor light blueprint's "bypass turn on" and "bypass turn off"
+    fields at the same two helpers you pick here.
+  domain: automation
+  min_version: 2024.10.0
+  input:
+    buttons:
+      name: Button state entities
+      description: One or more entities whose state goes released -> press -> long press.
+      selector:
+        entity:
+          multiple: true
+    press_state:
+      name: Pressed state
+      description: State while the button is held down (before it becomes a long press).
+      default: press
+      selector:
+        text:
+    released_state:
+      name: Released state
+      description: Resting state of the button.
+      default: released
+      selector:
+        text:
+    long_press_state:
+      name: Long press state
+      description: State once the button has been held long enough.
+      default: long_press
+      selector:
+        text:
+    bypass_on:
+      name: Bypass ON helper
+      description: Helper that forces the lights on in the sensor light automation.
+      selector:
+        entity:
+          domain:
+            - input_boolean
+            - switch
+    bypass_off:
+      name: Bypass OFF helper
+      description: Helper that forces the lights off in the sensor light automation.
+      selector:
+        entity:
+          domain:
+            - input_boolean
+            - switch
+    transition_delay:
+      name: Transition delay
+      description: >
+        How long to wait between clearing forced ON and setting forced OFF.
+        Set this slightly longer than the sensor light's transition from full
+        brightness to its default level.
+      default: 5
+      selector:
+        number:
+          min: 0
+          max: 30
+          step: 0.5
+          unit_of_measurement: seconds
+          mode: slider
+    force_off_timeout:
+      name: Forced OFF timeout
+      description: Forced OFF clears itself after this long. Does not affect forced ON.
+      default:
+        hours: 0
+        minutes: 5
+        seconds: 0
+      selector:
+        duration:
+
+mode: restart
+
+variables:
+  transition_delay: !input transition_delay
+
+triggers:
+  - trigger: state
+    entity_id: !input buttons
+    from: !input press_state
+    to: !input released_state
+    id: short
+  - trigger: state
+    entity_id: !input buttons
+    from: !input press_state
+    to: !input long_press_state
+    id: long
+  - trigger: state
+    entity_id: !input bypass_off
+    to: "on"
+    for: !input force_off_timeout
+    id: clear_off
+  - trigger: homeassistant
+    event: start
+    id: clear_off
+
+actions:
+  - choose:
+      # SHORT: back to automatic
+      - conditions:
+          - condition: trigger
+            id: short
+        sequence:
+          - action: homeassistant.turn_off
+            target:
+              entity_id:
+                - !input bypass_on
+                - !input bypass_off
+
+      # LONG: forced on -> wait out the transition, then force off
+      - conditions:
+          - condition: trigger
+            id: long
+          - condition: state
+            entity_id: !input bypass_on
+            state: "on"
+        sequence:
+          - action: homeassistant.turn_off
+            target:
+              entity_id: !input bypass_on
+          - delay:
+              seconds: "{{ transition_delay }}"
+          - action: homeassistant.turn_on
+            target:
+              entity_id: !input bypass_off
+
+      # LONG: forced off or automatic -> force on
+      - conditions:
+          - condition: trigger
+            id: long
+        sequence:
+          - action: homeassistant.turn_off
+            target:
+              entity_id: !input bypass_off
+          - action: homeassistant.turn_on
+            target:
+              entity_id: !input bypass_on
+
+      # AUTO-CLEAR: forced off expired, or Home Assistant restarted
+      - conditions:
+          - condition: trigger
+            id: clear_off
+        sequence:
+          - action: homeassistant.turn_off
+            target:
+              entity_id: !input bypass_off

@@ -1,0 +1,69 @@
+blueprint:
+  name: Bypass LED indicator
+  description: |
+    Turns one or more LED indicator switches on whenever any of the chosen
+    bypass ON or bypass OFF entities is on, and off when none are.
+
+    Pick every bypass entity that overrides the sensor light automation
+    (button, door, garage cover and so on) so the LED shows the override no
+    matter what caused it. The LED state is also set when Home Assistant starts.
+  domain: automation
+  min_version: 2024.10.0
+  input:
+    led_switches:
+      name: LED indicator switches
+      description: One or more switches that drive the indicator LEDs.
+      selector:
+        entity:
+          multiple: true
+          domain: switch
+    bypass_on_entities:
+      name: Bypass ON entities
+      description: Every helper or switch that forces the lights on.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          domain:
+            - input_boolean
+            - switch
+    bypass_off_entities:
+      name: Bypass OFF entities
+      description: Every helper or switch that forces the lights off.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          domain:
+            - input_boolean
+            - switch
+
+mode: restart
+
+variables:
+  bypass_on_entities: !input bypass_on_entities
+  bypass_off_entities: !input bypass_off_entities
+  all_bypasses: "{{ bypass_on_entities + bypass_off_entities }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input bypass_on_entities
+  - trigger: state
+    entity_id: !input bypass_off_entities
+  - trigger: homeassistant
+    event: start
+
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >
+              {{ all_bypasses | select('is_state', 'on') | list | count > 0 }}
+        sequence:
+          - action: homeassistant.turn_on
+            target:
+              entity_id: !input led_switches
+    default:
+      - action: homeassistant.turn_off
+        target:
+          entity_id: !input led_switches
