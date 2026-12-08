@@ -22,3 +22,14 @@ Here's blueprints that I've worked on out of necessity
 **Backlights Sync to Fans - Sync a helper with fans and update LED indicators**
 
 <a href="https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2FBacklight_sync_on_fans" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/blueprint_import.svg" alt="Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled." /></a>
+
+
+### Bypass button control
+Use buttons to override a sensor light automation through bypass ON and OFF helpers. Short press returns to automatic, long press flips between forced on and forced off.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2Fbypass_button_control.yaml)
+
+### Bypass LED indicator
+Lights one or more LED indicator switches whenever any bypass ON or OFF entity is active.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2Fbypass_led_indicator.yaml)
