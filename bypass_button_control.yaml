@@ -46,17 +46,17 @@ blueprint:
       description: Helper that forces the lights on in the sensor light automation.
       selector:
         entity:
-          domain:
-            - input_boolean
-            - switch
+          filter:
+            domain:
+              - input_boolean
     bypass_off:
       name: Bypass OFF helper
       description: Helper that forces the lights off in the sensor light automation.
       selector:
         entity:
-          domain:
-            - input_boolean
-            - switch
+          filter:
+            domain:
+              - input_boolean
     transition_delay:
       name: Transition delay
       description: >
