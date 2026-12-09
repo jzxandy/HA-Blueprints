@@ -27,6 +27,11 @@ Here's blueprints that I've worked on out of necessity
 ### Bypass button control
 Use buttons to override a sensor light automation through bypass ON and OFF helpers. Short press returns to automatic, long press flips between forced on and forced off.
 
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2Fbypass_button_control_dimming.yaml
+
+### Bypass button control with dimming
+Use buttons to override a sensor light automation through bypass ON, OFF and HOLD STATE helpers. Short press returns to automatic, long press flips between forced on and forced off, holding long press dims or brightens lights.
+
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2Fbypass_button_control.yaml)
 
 ### Bypass door/cover control
