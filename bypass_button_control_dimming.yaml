@@ -250,14 +250,17 @@ action:
                       entity_id: !input bypass_off
             # Off or dim: turn fully on
             default:
-              - service: homeassistant.turn_on
-                target:
-                  entity_id: !input bypass_on
+              # Clear OFF and HOLD first, then set ON, so the sensor light
+              # blueprint never sees ON and OFF set together (where OFF may win
+              # and ON then has no new change to trigger on).
               - service: homeassistant.turn_off
                 target:
                   entity_id:
                     - !input bypass_off
                     - !input bypass_hold
+              - service: homeassistant.turn_on
+                target:
+                  entity_id: !input bypass_on
 
       # RELEASE AFTER A HOLD: the restart already stopped the sweep loop, so
       # just leave the lights where they are.
