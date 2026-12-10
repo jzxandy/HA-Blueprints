@@ -2,30 +2,32 @@ blueprint:
   name: Bypass button control with dimming (sensor light override)
   author: jzxandy
   description: |
-    Use one or more buttons to override a sensor-light automation through two
-    bypass helpers (a "force on" helper and a "force off" helper), with
-    hold-to-dim / hold-to-brighten.
+    Use one or more buttons to override a sensor-light automation through three
+    bypass helpers ("force on", "force off" and "hold current state"), like a
+    normal wall switch with hold-to-dim.
 
-    - Short press: clear all bypasses (back to the sensor light automation).
-    - Long press (released before the hold time): flip between forced on and
-      forced off. From automatic or forced off it forces ON. From forced on it
-      forces OFF, waiting out the sensor light's transition first.
-    - Hold for the hold time or longer: slowly dims (or brightens) the lights
-      and keeps going until you release. When it reaches the top or bottom it
-      turns around and sweeps the other way, back and forth, for as long as
-      you keep holding. The lights then stay at that brightness using the
-      sensor light's "hold current state" bypass (not the force ON bypass, so
-      nothing snaps to 100%).
-        * Lights off, or already held and not at 100%  -> starts brightening
-        * Anything else (automatic, forced ON/OFF, or held at 100%) -> starts dimming
-    - Forced off clears itself after a timeout, and on Home Assistant start.
+    - Tap (released before the button reports a long press):
+        * Lights on at or above the dim threshold -> turn OFF (forced off).
+        * Lights off, or on but below the dim threshold -> turn fully ON
+          (forced on). Dim lights go to full, not off.
+      When the lights were forced on, the sensor light's transition is waited
+      out before forced off is set.
+    - Hold (the button reports a long press): the lights sweep up and down
+      between the minimum brightness and 100% for as long as you keep holding.
+      Releasing leaves them where they are, kept by the sensor light's "hold
+      current state" bypass (nothing snaps to 100%).
+        * Lights off or below the dim threshold, or already held and not at
+          100% -> starts brightening
+        * Anything else -> starts dimming
+    - Forced off also clears when Home Assistant starts.
 
+    Overrides expire on their own through the timeouts on the sensor light
+    blueprint's bypass fields, so there is no "return to auto" gesture.
     Point the sensor light blueprint's "bypass turn on", "bypass turn off" and
     "hold current state" bypass fields at the same three helpers you pick here.
 
-    NOTE: the long press toggle now fires when you RELEASE the button (so it
-    can tell a long press apart from a hold). The hold time is counted from
-    the moment your button reports the long press state.
+    The press -> long press delay is set on the button itself. If an LED is
+    set below, it blinks once each time the sweep reaches the top or bottom.
   domain: automation
   input:
     buttons:
@@ -91,18 +93,31 @@ blueprint:
             domain:
               - light
           multiple: true
-    hold_time:
-      name: Hold time before dimming
+    dim_threshold:
+      name: Dim threshold
       description: >
-        How long the button must stay in the long press state before dimming
-        starts. Counted from when the button reports long press, so the total
-        physical hold is a little longer than this.
-      default: 2
+        A tap turns lights that are below this brightness fully ON instead of
+        off. A hold on lights below it starts by brightening.
+      default: 30
       selector:
         number:
-          min: 1
-          max: 10
-          step: 0.5
+          min: 5
+          max: 80
+          step: 5
+          unit_of_measurement: "%"
+          mode: slider
+    hold_extra_delay:
+      name: Extra delay before dimming
+      description: >
+        Extra wait after the button reports a long press before the sweep
+        starts. Leave at 0 to start as soon as the button reports the long
+        press.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 5
+          step: 0.1
           unit_of_measurement: seconds
           mode: slider
     dim_sweep_time:
@@ -130,9 +145,10 @@ blueprint:
     transition_delay:
       name: Transition delay
       description: >
-        How long to wait between clearing forced ON and setting forced OFF.
-        Set this slightly longer than the sensor light's transition from full
-        brightness to its default level.
+        When a tap turns off lights that were forced on, how long to wait
+        between clearing forced ON and setting forced OFF. Set this slightly
+        longer than the sensor light's transition from full brightness to its
+        default level.
       default: 5
       selector:
         number:
@@ -141,24 +157,30 @@ blueprint:
           step: 0.5
           unit_of_measurement: seconds
           mode: slider
-    force_off_timeout:
-      name: Forced OFF timeout
-      description: Forced OFF clears itself after this long. Does not affect forced ON.
-      default:
-        hours: 0
-        minutes: 5
-        seconds: 0
+    led_switches:
+      name: Indicator LED switches (optional)
+      description: >
+        Switches that drive the button's indicator LED. They blink off and on
+        once each time the sweep reverses at the top or bottom. They need to be
+        on during a hold, for example through the Bypass LED indicator
+        blueprint with the same HOLD helper.
+      default: []
       selector:
-        duration:
+        entity:
+          domain: switch
+          multiple: true
 
 mode: restart
 
 variables:
   transition_delay: !input transition_delay
-  hold_time: !input hold_time
+  hold_extra_delay: !input hold_extra_delay
   sweep_time: !input dim_sweep_time
   min_pct: !input min_brightness
+  dim_threshold: !input dim_threshold
   lights: !input lights
+  led_switches: !input led_switches
+  bypass_on_entity: !input bypass_on
   bypass_hold_entity: !input bypass_hold
   long_press_state: !input long_press_state
   # Seconds between dimming steps. Raise this if your lights/Zigbee network
@@ -167,56 +189,81 @@ variables:
   step_pct: "{{ 100 / (sweep_time / step_interval) }}"
 
 trigger:
+  # Tap: pressed and released before the long press state.
   - platform: state
     entity_id: !input buttons
     from: !input press_state
     to: !input released_state
-    id: short
-  # Released after a long press. Decides between "toggle" and "end of hold".
+    id: tap
+  # Released after a long press: ends the sweep (restart mode stops the loop).
   - platform: state
     entity_id: !input buttons
     from: !input long_press_state
     to: !input released_state
     id: long_release
-  # Still held after the hold time: start dimming / brightening.
+  # Held: start sweeping.
   - platform: state
     entity_id: !input buttons
     from: !input press_state
     to: !input long_press_state
     for:
-      seconds: !input hold_time
+      seconds: !input hold_extra_delay
     id: hold
-  - platform: state
-    entity_id: !input bypass_off
-    to: "on"
-    for: !input force_off_timeout
-    id: clear_off
   - platform: homeassistant
     event: start
-    id: clear_off
+    id: ha_start
 
 action:
   - choose:
-      # SHORT: back to automatic
+      # TAP: toggle based on what the lights are actually doing
       - conditions:
           - condition: trigger
-            id: short
+            id: tap
         sequence:
-          - service: homeassistant.turn_off
-            target:
-              entity_id:
-                - !input bypass_on
-                - !input bypass_off
-                - !input bypass_hold
+          - variables:
+              # Current brightness of the first light, in % (0 if not on)
+              light_pct: >
+                {{ 0 if not is_state(lights[0], 'on') else ((state_attr(lights[0], 'brightness') | int(255)) / 255 * 100) | round(0) | int }}
+              lights_bright: "{{ light_pct >= dim_threshold }}"
+              was_forced_on: "{{ is_state(bypass_on_entity, 'on') }}"
+          - choose:
+              # Bright enough: turn off
+              - conditions:
+                  - condition: template
+                    value_template: "{{ lights_bright }}"
+                sequence:
+                  - service: homeassistant.turn_off
+                    target:
+                      entity_id:
+                        - !input bypass_on
+                        - !input bypass_hold
+                  # Let the sensor light finish going back to its default level
+                  # before forcing off.
+                  - if:
+                      - condition: template
+                        value_template: "{{ was_forced_on }}"
+                    then:
+                      - delay:
+                          seconds: "{{ transition_delay }}"
+                  - service: homeassistant.turn_on
+                    target:
+                      entity_id: !input bypass_off
+            # Off or dim: turn fully on
+            default:
+              - service: homeassistant.turn_on
+                target:
+                  entity_id: !input bypass_on
+              - service: homeassistant.turn_off
+                target:
+                  entity_id:
+                    - !input bypass_off
+                    - !input bypass_hold
 
-      # RELEASE AFTER A HOLD: the restart already stopped the dimming loop,
-      # so just leave the lights where they are.
+      # RELEASE AFTER A HOLD: the restart already stopped the sweep loop, so
+      # just leave the lights where they are.
       - conditions:
           - condition: trigger
             id: long_release
-          - condition: template
-            value_template: >
-              {{ (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds() >= hold_time }}
         sequence:
           - stop: "Released after a hold, leaving the lights at their current brightness"
 
@@ -226,13 +273,18 @@ action:
             id: hold
         sequence:
           - variables:
-              # Current brightness of the first light, in % (0 if off)
+              # Current brightness of the first light, in % (0 if not on)
               start_pct: >
-                {{ 0 if is_state(lights[0], 'off') else ((state_attr(lights[0], 'brightness') | int(255)) / 255 * 100) | round(0) | int }}
-              # Start by brightening if the lights are off, or already held and
-              # not yet at 100%. Otherwise start by dimming.
+                {{ 0 if not is_state(lights[0], 'on') else ((state_attr(lights[0], 'brightness') | int(255)) / 255 * 100) | round(0) | int }}
+              hold_is_on: "{{ is_state(bypass_hold_entity, 'on') }}"
+              # Start by brightening if the lights are off or dim, or already
+              # held and not yet at 100%. Otherwise start by dimming.
               going_up: >
-                {{ start_pct == 0 or (is_state(bypass_hold_entity, 'on') and start_pct < 100) }}
+                {{ start_pct < dim_threshold or (hold_is_on and start_pct < 100) }}
+              full: "{{ 100 - min_pct }}"
+              # Distance from the start to the first end of the sweep
+              first_leg: >
+                {{ [ ((100 - start_pct) if going_up else (start_pct - min_pct)), 0 ] | max }}
           # Switch the HOLD bypass on first so the sensor light automation never
           # gets a gap, then clear the other two.
           - service: homeassistant.turn_on
@@ -243,26 +295,19 @@ action:
               entity_id:
                 - !input bypass_on
                 - !input bypass_off
-          # Keep sweeping for as long as the button is still in the long press
-          # state. Releasing also restarts this automation, which kills the
-          # loop immediately; the check here is a backstop if the release event
-          # is ever missed.
+          # Keep sweeping while the button is still in the long press state.
+          # Releasing also restarts this automation, which stops the loop at
+          # once; the check here is a backstop if the release is ever missed.
           - repeat:
               while:
                 - condition: template
                   value_template: "{{ is_state(trigger.entity_id, long_press_state) }}"
               sequence:
-                - service: light.turn_on
-                  target:
-                    entity_id: !input lights
-                  data:
-                    brightness_pct: >
-                      {# Distance travelled so far, then fold it into a
-                         triangle wave: finish the first leg, then bounce
-                         between min_pct and 100 forever. #}
-                      {% set d = step_pct * repeat.index %}
-                      {% set full = 100 - min_pct %}
-                      {% set first_leg = (100 - start_pct) if going_up else (start_pct - min_pct) %}
+                - variables:
+                    # Distance travelled so far, folded into a triangle wave:
+                    # finish the first leg, then bounce between min and 100.
+                    d: "{{ step_pct * repeat.index }}"
+                    target_pct: >
                       {% if d <= first_leg %}
                         {% set p = (start_pct + d) if going_up else (start_pct - d) %}
                       {% else %}
@@ -274,47 +319,40 @@ action:
                         {% endif %}
                       {% endif %}
                       {{ [ [p, 100] | min, min_pct ] | max | round(0) | int }}
+                    # Which leg of the sweep this step and the previous step
+                    # are on. A change means the sweep just reversed.
+                    leg: >
+                      {{ -1 if d <= first_leg else (((d - first_leg) / full) | round(0, 'ceil') | int) - 1 }}
+                    prev_leg: >
+                      {% set dp = d - step_pct %}
+                      {{ -1 if dp <= first_leg else (((dp - first_leg) / full) | round(0, 'ceil') | int) - 1 }}
+                    turned: "{{ leg != prev_leg }}"
+                - service: light.turn_on
+                  target:
+                    entity_id: !input lights
+                  data:
+                    brightness_pct: "{{ target_pct }}"
                     transition: "{{ step_interval }}"
+                # Blink the indicator LED when the sweep reverses
+                - if:
+                    - condition: template
+                      value_template: "{{ turned and (led_switches | count > 0) }}"
+                  then:
+                    - service: homeassistant.turn_off
+                      target:
+                        entity_id: !input led_switches
+                    - delay:
+                        milliseconds: 150
+                    - service: homeassistant.turn_on
+                      target:
+                        entity_id: !input led_switches
                 - delay:
                     seconds: "{{ step_interval }}"
 
-      # LONG: forced on -> wait out the transition, then force off
+      # HOME ASSISTANT START: clear a stale forced off
       - conditions:
           - condition: trigger
-            id: long_release
-          - condition: state
-            entity_id: !input bypass_on
-            state: "on"
-        sequence:
-          - service: homeassistant.turn_off
-            target:
-              entity_id:
-                - !input bypass_on
-                - !input bypass_hold
-          - delay:
-              seconds: "{{ transition_delay }}"
-          - service: homeassistant.turn_on
-            target:
-              entity_id: !input bypass_off
-
-      # LONG: forced off or automatic -> force on
-      - conditions:
-          - condition: trigger
-            id: long_release
-        sequence:
-          - service: homeassistant.turn_on
-            target:
-              entity_id: !input bypass_on
-          - service: homeassistant.turn_off
-            target:
-              entity_id:
-                - !input bypass_off
-                - !input bypass_hold
-
-      # AUTO-CLEAR: forced off expired, or Home Assistant restarted
-      - conditions:
-          - condition: trigger
-            id: clear_off
+            id: ha_start
         sequence:
           - service: homeassistant.turn_off
             target:
