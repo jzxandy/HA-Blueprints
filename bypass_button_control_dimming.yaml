@@ -265,6 +265,15 @@ action:
           - condition: trigger
             id: long_release
         sequence:
+          # Releasing mid-blink would restart the automation while the LED is
+          # briefly off, so make sure it ends up on while HOLD is active.
+          - if:
+              - condition: template
+                value_template: "{{ is_state(bypass_hold_entity, 'on') and (led_switches | count > 0) }}"
+            then:
+              - service: homeassistant.turn_on
+                target:
+                  entity_id: !input led_switches
           - stop: "Released after a hold, leaving the lights at their current brightness"
 
       # HOLD: sweep up and down until released
