@@ -1,4 +1,3 @@
-
 blueprint:
   name: Open sensor override (sensor light)
   author: jzxandy
@@ -6,9 +5,9 @@ blueprint:
     Automatically override a sensor-light automation while one or
     more selected door contacts or covers are open.
 
-    - Any sensor opens: activate bypass ON if conditions are met.
+    - Any sensor opens: activate bypass ON and apply Light Control if conditions are met.
     - All sensors close: wait for the configured delay, then clear
-      bypass ON if all sensors remain closed.
+      bypass ON (and turn off controlled lights) if all sensors remain closed.
     - A new opening cancels a pending closing delay.
     - Closing is not restricted by the configured conditions.
 
@@ -53,11 +52,126 @@ blueprint:
       selector:
         condition:
 
+    light_control_lights:
+      name: Light Control - Lights
+      description: >
+        Light entities to control when the override activates and clears.
+        Leave empty to only toggle the Bypass ON helper.
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: light
+          multiple: true
+
+    light_control_brightness_enable:
+      name: Light Control - Set Brightness
+      description: Enable setting a specific brightness percentage when lights turn ON.
+      default: false
+      selector:
+        boolean:
+
+    light_control_brightness:
+      name: Light Control - Brightness
+      description: Target brightness percentage (1-100%) when Set Brightness is enabled.
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: slider
+
+    light_control_colour_temp_enable:
+      name: Light Control - Set Colour Temperature
+      description: Enable setting a colour temperature in Kelvin when lights turn ON.
+      default: false
+      selector:
+        boolean:
+
+    light_control_colour_temp:
+      name: Light Control - Colour Temperature
+      description: Target colour temperature in Kelvin when Set Colour Temperature is enabled.
+      default: 4000
+      selector:
+        number:
+          min: 1800
+          max: 6500
+          step: 50
+          unit_of_measurement: K
+          mode: slider
+
+    light_control_rgb_enable:
+      name: Light Control - Set RGB Colour
+      description: >
+        Enable setting an RGB colour when lights turn ON. If both Colour Temperature
+        and RGB Colour are enabled, RGB Colour is applied last.
+      default: false
+      selector:
+        boolean:
+
+    light_control_rgb:
+      name: Light Control - RGB Colour
+      description: Target RGB colour when Set RGB Colour is enabled.
+      default: [255, 255, 255]
+      selector:
+        color_rgb:
+
+    light_control_transition_on_enable:
+      name: Light Control - Transition ON
+      description: Enable a fade-in transition time when turning lights ON.
+      default: false
+      selector:
+        boolean:
+
+    light_control_transition_on:
+      name: Light Control - Transition ON Time
+      description: Fade-in duration in seconds when Transition ON is enabled.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 0.5
+          unit_of_measurement: s
+          mode: box
+
+    light_control_transition_off_enable:
+      name: Light Control - Transition OFF
+      description: Enable a fade-out transition time when turning lights OFF.
+      default: false
+      selector:
+        boolean:
+
+    light_control_transition_off:
+      name: Light Control - Transition OFF Time
+      description: Fade-out duration in seconds when Transition OFF is enabled.
+      default: 2
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 0.5
+          unit_of_measurement: s
+          mode: box
+
 mode: restart
 max_exceeded: silent
 
 variables:
   trigger_entities: !input sensors
+  lc_lights: !input light_control_lights
+  lc_brightness_enabled: !input light_control_brightness_enable
+  lc_brightness_pct: !input light_control_brightness
+  lc_ct_enabled: !input light_control_colour_temp_enable
+  lc_ct_kelvin: !input light_control_colour_temp
+  lc_rgb_enabled: !input light_control_rgb_enable
+  lc_rgb_color: !input light_control_rgb
+  lc_trans_on_enabled: !input light_control_transition_on_enable
+  lc_trans_on_sec: !input light_control_transition_on
+  lc_trans_off_enabled: !input light_control_transition_off_enable
+  lc_trans_off_sec: !input light_control_transition_off
 
 trigger:
   - platform: state
@@ -83,7 +197,7 @@ trigger:
 action:
   - choose:
 
-      # ANY SENSOR OPENS: activate bypass if conditions are met
+      # ANY SENSOR OPENS: activate bypass and apply Light Control if conditions are met
       - conditions:
           - condition: trigger
             id: opened
@@ -93,6 +207,29 @@ action:
           - service: homeassistant.turn_on
             target:
               entity_id: !input bypass_on
+
+          - if:
+              - condition: template
+                value_template: "{{ lc_lights | length > 0 }}"
+            then:
+              - service: light.turn_on
+                target:
+                  entity_id: "{{ lc_lights }}"
+                data: >-
+                  {% set data = namespace(attrs={}) %}
+                  {% if lc_brightness_enabled %}
+                    {% set data.attrs = dict(data.attrs, brightness_pct=(lc_brightness_pct | int)) %}
+                  {% endif %}
+                  {% if lc_ct_enabled %}
+                    {% set data.attrs = dict(data.attrs, color_temp_kelvin=(lc_ct_kelvin | int)) %}
+                  {% endif %}
+                  {% if lc_rgb_enabled %}
+                    {% set data.attrs = dict(data.attrs, rgb_color=lc_rgb_color) %}
+                  {% endif %}
+                  {% if lc_trans_on_enabled %}
+                    {% set data.attrs = dict(data.attrs, transition=(lc_trans_on_sec | float)) %}
+                  {% endif %}
+                  {{ data.attrs }}
 
       # SENSOR CLOSES: wait, then check all sensors
       - conditions:
@@ -115,3 +252,17 @@ action:
           - service: homeassistant.turn_off
             target:
               entity_id: !input bypass_on
+
+          - if:
+              - condition: template
+                value_template: "{{ lc_lights | length > 0 }}"
+            then:
+              - service: light.turn_off
+                target:
+                  entity_id: "{{ lc_lights }}"
+                data: >-
+                  {% if lc_trans_off_enabled %}
+                    {"transition": {{ lc_trans_off_sec | float }}}
+                  {% else %}
+                    {}
+                  {% endif %}
