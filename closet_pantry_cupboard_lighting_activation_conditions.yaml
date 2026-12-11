@@ -311,9 +311,9 @@ blueprint:
           selector:
             select:
               options:
-                - label: On
+                - label: "On"
                   value: "on"
-                - label: Off
+                - label: "Off"
                   value: "off"
     night_lights_trigger_settings:
       name: "Night Lights Settings"
