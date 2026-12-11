@@ -197,8 +197,9 @@ blueprint:
     sunrise_offset:
       name: Sunrise offset
       description: >
-        Optional shift from sunrise as HH:MM:SS, for example 01:00:00 for an
-        hour after or -00:30:00 for half an hour before.
+        Optional shift from sunrise as HH:MM:SS (for example 01:00:00 for an
+        hour after or -00:30:00 for half an hour before). Leave blank or at
+        00:00:00 for exact sunrise.
       default: "00:00:00"
       selector:
         text:
@@ -228,6 +229,12 @@ variables:
   step_interval: !input step_interval
   tap_transition: !input tap_transition
   clear_off_at_sunrise: !input clear_off_at_sunrise
+  sunrise_offset_raw: !input sunrise_offset
+  sunrise_offset_clean: >
+    {% set val = (sunrise_offset_raw | string).strip() %}
+    {{ '00:00:00' if val == '' else val }}
+  bypass_on_entity: !input bypass_on
+  bypass_off_entity: !input bypass_off
   bypass_hold_entity: !input bypass_hold
   long_press_state: !input long_press_state
   # Wait after switching a bypass helper on, so the sensor light automation
@@ -362,7 +369,12 @@ actions:
               hold_is_on: "{{ is_state(bypass_hold_entity, 'on') }}"
               # Where the sweep starts, and which way it first heads.
               start_pct: "{{ (min_pct if lights_on else 100) if hold_mode == 'requested' else light_pct }}"
-              going_up: "{{ lights_on if hold_mode == 'requested' else (light_pct < dim_threshold or (hold_is_on and light_pct < 100)) }}"
+              going_up: >
+                {% if hold_mode == 'requested' %}
+                  {{ lights_on }}
+                {% else %}
+                  {{ (not lights_on) or (light_pct < 50) or (hold_is_on and light_pct < 100) }}
+                {% endif %}
               full: "{{ 100 - min_pct }}"
               # Distance from the start to the first end of the sweep
               first_leg: "{{ [ ((100 - start_pct) if going_up else (start_pct - min_pct)), 0 ] | max }}"
@@ -450,17 +462,19 @@ actions:
           - condition: trigger
             id: sunrise
           - condition: template
-            value_template: "{{ clear_off_at_sunrise }}"
+            value_template: "{{ clear_off_at_sunrise and is_state(bypass_off_entity, 'on') }}"
         sequence:
           - action: homeassistant.turn_off
             target:
-              entity_id: !input bypass_off
+              entity_id: !input bypass_off_entity
 
       # HOME ASSISTANT START: clear a stale forced off
       - conditions:
           - condition: trigger
             id: ha_start
+          - condition: template
+            value_template: "{{ is_state(bypass_off_entity, 'on') }}"
         sequence:
           - action: homeassistant.turn_off
             target:
-              entity_id: !input bypass_off
+              entity_id: !input bypass_off_entity
