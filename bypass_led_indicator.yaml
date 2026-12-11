@@ -1,16 +1,17 @@
 blueprint:
-  name: Bypass LED indicator
+  name: Button LED locator (on when lights are off)
   author: jzxandy
   description: |
-    Turns one or more LED indicator switches on whenever any of the chosen
-    bypass ON, bypass OFF or bypass HOLD entities is on, and off when none are.
+    Drives the indicator LED on a button like the locator light on a normal
+    switch: the LED is ON while all the chosen lights are off, so you can find
+    the button in the dark, and OFF while any of them is on.
 
-    Pick every bypass entity that overrides the sensor light automation
-    (button, door, person, garage cover and so on) so the LED shows the
-    override no matter what caused it. This includes the HOLD bypass the button
-    dimming blueprint leaves on after you dim or brighten the lights. Leave a
-    helper out if you do not want the LED lit for it, for example the door and
-    person helper. The LED state is also set when Home Assistant starts.
+    It follows the real light state, so it stays correct when the Smart Light
+    automation, the door or person trigger, or a button press changes the
+    lights. The button dimming blueprint blinks the same LED (on, then off)
+    each time a sweep reverses at the top or bottom.
+
+    The LED state is also set when Home Assistant starts.
   domain: automation
   input:
     led_switches:
@@ -22,59 +23,25 @@ blueprint:
           filter:
             - domain: switch
               integration: mqtt
-    bypass_on_entities:
-      name: Bypass ON entities
-      description: Every helper or switch that forces the lights on.
-      default: []
-      selector:
-        entity:
-          multiple: true
-          filter:
-            - domain: input_boolean
-    bypass_off_entities:
-      name: Bypass OFF entities
-      description: Every helper or switch that forces the lights off.
-      default: []
-      selector:
-        entity:
-          multiple: true
-          filter:
-            - domain: input_boolean
-    bypass_hold_entities:
-      name: Bypass HOLD entities
+    lights:
+      name: Lights
       description: >
-        Every helper or switch that makes the sensor light automation hold the
-        lights in their current state (for example after dimming with the
-        button blueprint, or the door and person helper).
-      default: []
+        The lights the button controls. The LED is off while any of them is on.
       selector:
         entity:
           multiple: true
           filter:
-            - domain: input_boolean
+            - domain: light
 
 mode: restart
 
 variables:
-  bypass_on_entities: !input bypass_on_entities
-  bypass_off_entities: !input bypass_off_entities
-  bypass_hold_entities: !input bypass_hold_entities
-  all_bypasses: "{{ bypass_on_entities + bypass_off_entities + bypass_hold_entities }}"
+  lights: !input lights
 
 triggers:
-  # Only real on/off changes, not attribute updates or unavailable blips.
+  # Only real on/off changes, not brightness updates or unavailable blips.
   - trigger: state
-    entity_id: !input bypass_on_entities
-    to:
-      - "on"
-      - "off"
-  - trigger: state
-    entity_id: !input bypass_off_entities
-    to:
-      - "on"
-      - "off"
-  - trigger: state
-    entity_id: !input bypass_hold_entities
+    entity_id: !input lights
     to:
       - "on"
       - "off"
@@ -85,12 +52,12 @@ actions:
   - choose:
       - conditions:
           - condition: template
-            value_template: "{{ all_bypasses | select('is_state', 'on') | list | count > 0 }}"
+            value_template: "{{ lights | select('is_state', 'on') | list | count > 0 }}"
         sequence:
-          - action: homeassistant.turn_on
+          - action: homeassistant.turn_off
             target:
               entity_id: !input led_switches
     default:
-      - action: homeassistant.turn_off
+      - action: homeassistant.turn_on
         target:
           entity_id: !input led_switches
