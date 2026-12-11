@@ -305,6 +305,7 @@ variables:
   bypass_off_helper: !input bypass_off
   long_press_state: !input long_press_state
   settle_seconds: 1
+  bypass_settle_seconds: 0.5
   step_pct: "{{ 100 / (sweep_time / step_interval) }}"
   lights_on: "{{ lights | select('is_state', 'on') | list | count > 0 }}"
   light_pct: >
@@ -354,13 +355,17 @@ actions:
                   - condition: template
                     value_template: "{{ lights_on and (dim_threshold == 0 or light_pct >= dim_threshold) }}"
                 sequence:
+                  # Clear the previous ON override before applying OFF.
+                  - action: homeassistant.turn_off
+                    target:
+                      entity_id: !input bypass_on
+                  - delay:
+                      seconds: "{{ bypass_settle_seconds }}"
                   - action: homeassistant.turn_on
                     target:
                       entity_id: !input bypass_off
-                  - action: homeassistant.turn_off
-                    target:
-                      entity_id:
-                        - !input bypass_on
+                  - delay:
+                      seconds: "{{ bypass_settle_seconds }}"
                   - action: light.turn_off
                     target:
                       entity_id: !input lights
@@ -372,13 +377,17 @@ actions:
                       {{ data.d }}
             # Off or dim: force on using Light Control ON options
             default:
+              # Clear OFF first, allow Smart Light to process it, then apply ON.
+              - action: homeassistant.turn_off
+                target:
+                  entity_id: !input bypass_off
+              - delay:
+                  seconds: "{{ bypass_settle_seconds }}"
               - action: homeassistant.turn_on
                 target:
                   entity_id: !input bypass_on
-              - action: homeassistant.turn_off
-                target:
-                  entity_id:
-                    - !input bypass_off
+              - delay:
+                  seconds: "{{ bypass_settle_seconds }}"
               - action: light.turn_on
                 target:
                   entity_id: !input lights
@@ -452,12 +461,17 @@ actions:
                 {% endif %}
               full: "{{ 100 - min_pct }}"
               first_leg: "{{ [ ((100 - start_pct) if going_up else (start_pct - min_pct)), 0 ] | max }}"
-          - action: homeassistant.turn_on
-            target:
-              entity_id: !input bypass_on
+          # Dimming also establishes a persistent ON override. Clear OFF first.
           - action: homeassistant.turn_off
             target:
               entity_id: !input bypass_off
+          - delay:
+              seconds: "{{ bypass_settle_seconds }}"
+          - action: homeassistant.turn_on
+            target:
+              entity_id: !input bypass_on
+          - delay:
+              seconds: "{{ bypass_settle_seconds }}"
           - if:
               - condition: template
                 value_template: "{{ hold_mode == 'requested' }}"
