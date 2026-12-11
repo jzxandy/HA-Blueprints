@@ -536,7 +536,7 @@ actions:
           - condition: trigger
             id: sunrise
           - condition: template
-            value_template: "{{ clear_off_at_sunrise and is_state(bypass_off_entity, 'on') }}"
+            value_template: "{{ clear_off_at_sunrise and is_state(bypass_off, 'on') }}"
         sequence:
           - action: homeassistant.turn_off
             target:
@@ -547,7 +547,7 @@ actions:
           - condition: trigger
             id: ha_start
           - condition: template
-            value_template: "{{ is_state(bypass_off_entity, 'on') }}"
+            value_template: "{{ is_state(bypass_off, 'on') }}"
         sequence:
           - action: homeassistant.turn_off
             target:
