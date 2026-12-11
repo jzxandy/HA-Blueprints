@@ -3,8 +3,7 @@ blueprint:
   author: jzxandy
   description: |
     Use one or more buttons to override the Smart Light (or Sensor Light)
-    automation through three bypass helpers ("force on", "force off" and
-    "hold current state"), like a wall switch with hold-to-dim.
+    automation through two bypass helpers ("force on" and "force off"), like a wall switch with hold-to-dim.
 
     **Tap**
     - Lights on (at or above the dim threshold, if one is set) -> turned OFF
@@ -15,8 +14,10 @@ blueprint:
     **Hold** (see "Hold behaviour" for the two styles)
     - The lights sweep between the minimum brightness and 100% for as long as
       you keep holding, bouncing at each end.
-    - Releasing leaves them where they are, kept by the "hold current state"
-      bypass.
+    - The force-ON helper is activated when dimming starts and remains active
+      after release, so the sensor automation cannot interfere with the
+      manually selected brightness. It is cleared by the next tap that turns
+      the lights off.
 
     The blueprint sets the brightness and light attributes itself instead of
     relying on the sensor light, because Smart Light only switches on lights
@@ -25,8 +26,9 @@ blueprint:
 
     Overrides expire through the auto OFF options on the Smart Light
     blueprint's bypass section. Enable A, B and C there, otherwise a forced off
-    stays until you clear it. Point its "bypass turn on", "bypass turn off" and
-    "keep current state" fields at the same three helpers you pick here.
+    stays until you clear it. Point its "bypass turn on" and "bypass turn off"
+    fields at the same two helpers you pick here. Leave "keep current state"
+    unassigned/disabled if that option is available.
 
     Forced off is also cleared when Home Assistant starts, and (optionally) at
     sunrise.
@@ -69,15 +71,6 @@ blueprint:
     bypass_off:
       name: Bypass OFF helper
       description: Helper that forces the lights off in the Smart Light automation.
-      selector:
-        entity:
-          filter:
-            - domain: input_boolean
-    bypass_hold:
-      name: Bypass HOLD helper
-      description: >
-        Helper that makes the Smart Light automation keep the lights in their
-        current state. Used while dimming and left on after you release.
       selector:
         entity:
           filter:
@@ -310,7 +303,6 @@ variables:
   clear_off_at_sunrise: !input clear_off_at_sunrise
   bypass_on_helper: !input bypass_on
   bypass_off_helper: !input bypass_off
-  bypass_hold_helper: !input bypass_hold
   long_press_state: !input long_press_state
   settle_seconds: 1
   step_pct: "{{ 100 / (sweep_time / step_interval) }}"
@@ -369,7 +361,6 @@ actions:
                     target:
                       entity_id:
                         - !input bypass_on
-                        - !input bypass_hold
                   - action: light.turn_off
                     target:
                       entity_id: !input lights
@@ -388,7 +379,6 @@ actions:
                 target:
                   entity_id:
                     - !input bypass_off
-                    - !input bypass_hold
               - action: light.turn_on
                 target:
                   entity_id: !input lights
@@ -425,7 +415,7 @@ actions:
                   {% endif %}
                   {{ data.d }}
 
-      # RELEASE AFTER A HOLD: leave the lights where they are
+      # RELEASE AFTER A HOLD: leave the lights where they are and keep force-ON active
       - conditions:
           - condition: trigger
             id: long_release
@@ -453,24 +443,21 @@ actions:
             id: hold
         sequence:
           - variables:
-              hold_is_on: "{{ is_state(bypass_hold_helper, 'on') }}"
               start_pct: "{{ (min_pct if lights_on else (light_on_brightness | int)) if hold_mode == 'requested' else light_pct }}"
               going_up: >
                 {% if hold_mode == 'requested' %}
                   {{ lights_on }}
                 {% else %}
-                  {{ (not lights_on) or (light_pct < 50) or (hold_is_on and light_pct < 100) }}
+                  {{ (not lights_on) or (light_pct < 50) }}
                 {% endif %}
               full: "{{ 100 - min_pct }}"
               first_leg: "{{ [ ((100 - start_pct) if going_up else (start_pct - min_pct)), 0 ] | max }}"
           - action: homeassistant.turn_on
             target:
-              entity_id: !input bypass_hold
+              entity_id: !input bypass_on
           - action: homeassistant.turn_off
             target:
-              entity_id:
-                - !input bypass_on
-                - !input bypass_off
+              entity_id: !input bypass_off
           - if:
               - condition: template
                 value_template: "{{ hold_mode == 'requested' }}"
