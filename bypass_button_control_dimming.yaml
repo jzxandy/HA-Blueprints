@@ -7,7 +7,8 @@ blueprint:
     "hold current state"), like a wall switch with hold-to-dim.
 
     **Tap**
-    - Lights on at or above the dim threshold -> turned OFF (forced off).
+    - Lights on (at or above the dim threshold, if one is set) -> turned OFF
+      (forced off).
     - Lights off, or on but below the dim threshold -> turned ON at 100%
       (forced on).
 
@@ -27,7 +28,8 @@ blueprint:
     stays until you clear it. Point its "bypass turn on", "bypass turn off" and
     "keep current state" fields at the same three helpers you pick here.
 
-    Forced off is also cleared when Home Assistant starts.
+    Forced off is also cleared when Home Assistant starts, and (optionally) at
+    sunrise.
   domain: automation
   input:
     buttons:
@@ -97,7 +99,7 @@ blueprint:
         off. Set to 0 to turn this off, so a tap always switches a lit light
         off. Note that if the sensor light's normal level is below this
         threshold, a tap goes to full instead of off.
-      default: 30
+      default: 0
       selector:
         number:
           min: 0
@@ -113,7 +115,7 @@ blueprint:
         minimum and sweep up.
         "Wall dimmer" starts from the current brightness: lights off or dim ->
         sweep up, otherwise sweep down.
-      default: requested
+      default: classic
       selector:
         select:
           mode: list
@@ -182,6 +184,24 @@ blueprint:
           step: 0.25
           unit_of_measurement: seconds
           mode: slider
+    clear_off_at_sunrise:
+      name: Clear forced off at sunrise
+      description: >
+        When on, a forced off (button tap) is cleared at sunrise so the lights
+        go back to the automation that evening. Pair this with a long auto OFF B
+        delay (8-10 hours) on the Smart Light blueprint, so a forced off lasts
+        the whole night.
+      default: true
+      selector:
+        boolean:
+    sunrise_offset:
+      name: Sunrise offset
+      description: >
+        Optional shift from sunrise as HH:MM:SS, for example 01:00:00 for an
+        hour after or -00:30:00 for half an hour before.
+      default: "00:00:00"
+      selector:
+        text:
     led_switches:
       name: Indicator LED switches (optional)
       description: >
@@ -207,6 +227,7 @@ variables:
   sweep_time: !input dim_sweep_time
   step_interval: !input step_interval
   tap_transition: !input tap_transition
+  clear_off_at_sunrise: !input clear_off_at_sunrise
   bypass_hold_entity: !input bypass_hold
   long_press_state: !input long_press_state
   # Wait after switching a bypass helper on, so the sensor light automation
@@ -247,6 +268,11 @@ triggers:
   - trigger: homeassistant
     event: start
     id: ha_start
+  # Sunrise: clear a forced off left over from the night.
+  - trigger: sun
+    event: sunrise
+    offset: !input sunrise_offset
+    id: sunrise
 
 actions:
   - choose:
@@ -290,16 +316,25 @@ actions:
                   entity_id:
                     - !input bypass_off
                     - !input bypass_hold
-              - delay:
-                  seconds: "{{ settle_seconds }}"
               # Smart Light only turns on lights that are off, at its own Light
-              # Control brightness, so go to 100% directly.
+              # Control brightness, so go to 100% directly. Send it straight
+              # away so the tap feels instant, then once more after the sensor
+              # light has settled in case it switched the lights on at its
+              # normal level in between.
               - action: light.turn_on
                 target:
                   entity_id: !input lights
                 data:
                   brightness_pct: 100
                   transition: "{{ tap_transition }}"
+              - delay:
+                  seconds: "{{ settle_seconds }}"
+              - action: light.turn_on
+                target:
+                  entity_id: !input lights
+                data:
+                  brightness_pct: 100
+                  transition: 0
 
       # RELEASE AFTER A HOLD: the restart already stopped the sweep loop, so
       # just leave the lights where they are.
@@ -408,6 +443,17 @@ actions:
                         entity_id: !input led_switches
                 - delay:
                     seconds: "{{ step_interval }}"
+
+      # SUNRISE: clear a forced off left over from the night
+      - conditions:
+          - condition: trigger
+            id: sunrise
+          - condition: template
+            value_template: "{{ clear_off_at_sunrise }}"
+        sequence:
+          - action: homeassistant.turn_off
+            target:
+              entity_id: !input bypass_off
 
       # HOME ASSISTANT START: clear a stale forced off
       - conditions:
