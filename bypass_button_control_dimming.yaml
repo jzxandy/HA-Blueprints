@@ -308,13 +308,9 @@ variables:
   sweep_time: !input dim_sweep_time
   step_interval: !input step_interval
   clear_off_at_sunrise: !input clear_off_at_sunrise
-  sunrise_offset_raw: !input sunrise_offset
-  sunrise_offset_clean: >
-    {% set val = (sunrise_offset_raw | string).strip() %}
-    {{ '00:00:00' if val == '' else val }}
-  bypass_on_entity: !input bypass_on
-  bypass_off_entity: !input bypass_off
-  bypass_hold_entity: !input bypass_hold
+  bypass_on_helper: !input bypass_on
+  bypass_off_helper: !input bypass_off
+  bypass_hold_helper: !input bypass_hold
   long_press_state: !input long_press_state
   settle_seconds: 1
   step_pct: "{{ 100 / (sweep_time / step_interval) }}"
@@ -436,11 +432,19 @@ actions:
         sequence:
           - if:
               - condition: template
-                value_template: "{{ led_switches | count > 0 }}"
+                value_template: "{{ led_switches | count > 0 and lights_on }}"
             then:
-              - action: "{{ 'homeassistant.turn_off' if lights_on else 'homeassistant.turn_on' }}"
+              - action: homeassistant.turn_off
                 target:
                   entity_id: !input led_switches
+            else:
+              - if:
+                  - condition: template
+                    value_template: "{{ led_switches | count > 0 and not lights_on }}"
+                then:
+                  - action: homeassistant.turn_on
+                    target:
+                      entity_id: !input led_switches
           - stop: "Released after a hold, leaving the lights at their current brightness"
 
       # HOLD: sweep up and down until released
@@ -449,7 +453,7 @@ actions:
             id: hold
         sequence:
           - variables:
-              hold_is_on: "{{ is_state(bypass_hold_entity, 'on') }}"
+              hold_is_on: "{{ is_state(bypass_hold_helper, 'on') }}"
               start_pct: "{{ (min_pct if lights_on else (light_on_brightness | int)) if hold_mode == 'requested' else light_pct }}"
               going_up: >
                 {% if hold_mode == 'requested' %}
@@ -536,7 +540,7 @@ actions:
           - condition: trigger
             id: sunrise
           - condition: template
-            value_template: "{{ clear_off_at_sunrise and is_state(bypass_off_entity, 'on') }}"
+            value_template: "{{ clear_off_at_sunrise and is_state(bypass_off_helper, 'on') }}"
         sequence:
           - action: homeassistant.turn_off
             target:
@@ -547,7 +551,7 @@ actions:
           - condition: trigger
             id: ha_start
           - condition: template
-            value_template: "{{ is_state(bypass_off_entity, 'on') }}"
+            value_template: "{{ is_state(bypass_off_helper, 'on') }}"
         sequence:
           - action: homeassistant.turn_off
             target:
