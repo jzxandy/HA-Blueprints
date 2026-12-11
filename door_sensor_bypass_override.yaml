@@ -252,17 +252,3 @@ action:
           - service: homeassistant.turn_off
             target:
               entity_id: !input bypass_on
-
-          - if:
-              - condition: template
-                value_template: "{{ lc_lights | length > 0 }}"
-            then:
-              - service: light.turn_off
-                target:
-                  entity_id: "{{ lc_lights }}"
-                data: >-
-                  {% if lc_trans_off_enabled %}
-                    {"transition": {{ lc_trans_off_sec | float }}}
-                  {% else %}
-                    {}
-                  {% endif %}
