@@ -8,9 +8,9 @@ blueprint:
 
     **Tap**
     - Lights on (at or above the dim threshold, if one is set) -> turned OFF
-      (forced off).
-    - Lights off, or on but below the dim threshold -> turned ON at 100%
-      (forced on).
+      (forced off) using the OFF transition.
+    - Lights off, or on but below the dim threshold -> turned ON using the Light
+      Control ON settings (default 100% brightness).
 
     **Hold** (see "Hold behaviour" for the two styles)
     - The lights sweep between the minimum brightness and 100% for as long as
@@ -18,10 +18,10 @@ blueprint:
     - Releasing leaves them where they are, kept by the "hold current state"
       bypass.
 
-    The blueprint sets the brightness itself instead of relying on the sensor
-    light, because Smart Light only switches on lights that are OFF and uses
-    its own Light Control brightness. A light that is already on would never
-    reach 100% from the bypass alone.
+    The blueprint sets the brightness and light attributes itself instead of
+    relying on the sensor light, because Smart Light only switches on lights
+    that are OFF and uses its own Light Control brightness. A light that is
+    already on would never reach the target state from the bypass alone.
 
     Overrides expire through the auto OFF options on the Smart Light
     blueprint's bypass section. Enable A, B and C there, otherwise a forced off
@@ -92,6 +92,90 @@ blueprint:
           multiple: true
           filter:
             - domain: light
+    light_control_on:
+      name: Light Control - Turn ON options
+      description: >
+        Select which light attributes to apply when this blueprint turns lights ON.
+        Leave options unchecked to keep existing light colour/temp behaviour.
+      default:
+        - brightness
+        - transition
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Brightness
+              value: brightness
+            - label: Colour Temperature (Kelvin)
+              value: color_temp_kelvin
+            - label: RGB Colour
+              value: rgb_color
+            - label: Transition ON
+              value: transition
+    light_on_brightness:
+      name: Light Control - Brightness ON
+      description: Brightness percentage when turning the lights ON via tap.
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: slider
+    light_on_color_temp:
+      name: Light Control - Colour Temperature ON
+      description: Colour temperature in Kelvin when turning the lights ON.
+      default: 3000
+      selector:
+        number:
+          min: 1500
+          max: 6500
+          step: 50
+          unit_of_measurement: K
+          mode: slider
+    light_on_rgb_color:
+      name: Light Control - RGB Colour ON
+      description: RGB colour [R, G, B] when turning the lights ON (if RGB Colour is selected above).
+      default:
+        - 255
+        - 255
+        - 255
+      selector:
+        color_rgb:
+    light_on_transition:
+      name: Light Control - Transition ON
+      description: Fade time in seconds when turning the lights ON via tap.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 0.5
+          unit_of_measurement: seconds
+          mode: slider
+    light_control_off:
+      name: Light Control - Turn OFF options
+      description: Select which options to apply when this blueprint turns lights OFF.
+      default:
+        - transition
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Transition OFF
+              value: transition
+    light_off_transition:
+      name: Light Control - Transition OFF
+      description: Fade time in seconds when turning the lights OFF via tap.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 0.5
+          unit_of_measurement: seconds
+          mode: slider
     dim_threshold:
       name: Dim threshold
       description: >
@@ -160,17 +244,6 @@ blueprint:
           step: 1
           unit_of_measurement: "%"
           mode: slider
-    tap_transition:
-      name: Tap transition
-      description: Fade time when a tap turns the lights fully on or off.
-      default: 1
-      selector:
-        number:
-          min: 0
-          max: 10
-          step: 0.5
-          unit_of_measurement: seconds
-          mode: slider
     step_interval:
       name: Dimming step interval
       description: >
@@ -222,12 +295,18 @@ mode: restart
 variables:
   lights: !input lights
   led_switches: !input led_switches
+  light_control_on: !input light_control_on
+  light_on_brightness: !input light_on_brightness
+  light_on_color_temp: !input light_on_color_temp
+  light_on_rgb_color: !input light_on_rgb_color
+  light_on_transition: !input light_on_transition
+  light_control_off: !input light_control_off
+  light_off_transition: !input light_off_transition
   dim_threshold: !input dim_threshold
   hold_mode: !input hold_mode
   min_pct: !input min_brightness
   sweep_time: !input dim_sweep_time
   step_interval: !input step_interval
-  tap_transition: !input tap_transition
   clear_off_at_sunrise: !input clear_off_at_sunrise
   sunrise_offset_raw: !input sunrise_offset
   sunrise_offset_clean: >
@@ -237,12 +316,9 @@ variables:
   bypass_off_entity: !input bypass_off
   bypass_hold_entity: !input bypass_hold
   long_press_state: !input long_press_state
-  # Wait after switching a bypass helper on, so the sensor light automation
-  # has finished reacting before this blueprint sets the brightness.
   settle_seconds: 1
   step_pct: "{{ 100 / (sweep_time / step_interval) }}"
   lights_on: "{{ lights | select('is_state', 'on') | list | count > 0 }}"
-  # Brightest of the lights that are on, in % (0 if none are on)
   light_pct: >
     {% set ns = namespace(top=0) %}
     {% for l in lights if is_state(l, 'on') %}
@@ -252,19 +328,16 @@ variables:
     {{ ns.top | round(0) | int }}
 
 triggers:
-  # Tap: pressed and released before the long press state.
   - trigger: state
     entity_id: !input buttons
     from: !input press_state
     to: !input released_state
     id: tap
-  # Released after a long press: ends the sweep (restart mode stops the loop).
   - trigger: state
     entity_id: !input buttons
     from: !input long_press_state
     to: !input released_state
     id: long_release
-  # Held: start sweeping.
   - trigger: state
     entity_id: !input buttons
     from: !input press_state
@@ -275,7 +348,6 @@ triggers:
   - trigger: homeassistant
     event: start
     id: ha_start
-  # Sunrise: clear a forced off left over from the night.
   - trigger: sun
     event: sunrise
     offset: !input sunrise_offset
@@ -294,8 +366,6 @@ actions:
                   - condition: template
                     value_template: "{{ lights_on and (dim_threshold == 0 or light_pct >= dim_threshold) }}"
                 sequence:
-                  # Set OFF first so the sensor light never resets the lights
-                  # to their normal level on the way down.
                   - action: homeassistant.turn_on
                     target:
                       entity_id: !input bypass_off
@@ -304,17 +374,17 @@ actions:
                       entity_id:
                         - !input bypass_on
                         - !input bypass_hold
-                  # Switch the lights off directly, so this never depends on
-                  # the sensor light's own bypass delay.
                   - action: light.turn_off
                     target:
                       entity_id: !input lights
-                    data:
-                      transition: "{{ tap_transition }}"
-            # Off or dim: force on at 100%
+                    data: >
+                      {% set data = namespace(d={}) %}
+                      {% if 'transition' in light_control_off %}
+                        {% set data.d = dict(data.d, transition=(light_off_transition | float)) %}
+                      {% endif %}
+                      {{ data.d }}
+            # Off or dim: force on using Light Control ON options
             default:
-              # Set ON first, then clear the others. The sensor light sees a
-              # bypass on the whole time, so it never resets the lights.
               - action: homeassistant.turn_on
                 target:
                   entity_id: !input bypass_on
@@ -323,34 +393,47 @@ actions:
                   entity_id:
                     - !input bypass_off
                     - !input bypass_hold
-              # Smart Light only turns on lights that are off, at its own Light
-              # Control brightness, so go to 100% directly. Send it straight
-              # away so the tap feels instant, then once more after the sensor
-              # light has settled in case it switched the lights on at its
-              # normal level in between.
               - action: light.turn_on
                 target:
                   entity_id: !input lights
-                data:
-                  brightness_pct: 100
-                  transition: "{{ tap_transition }}"
+                data: >
+                  {% set data = namespace(d={}) %}
+                  {% if 'brightness' in light_control_on %}
+                    {% set data.d = dict(data.d, brightness_pct=(light_on_brightness | int)) %}
+                  {% endif %}
+                  {% if 'color_temp_kelvin' in light_control_on %}
+                    {% set data.d = dict(data.d, color_temp_kelvin=(light_on_color_temp | int)) %}
+                  {% endif %}
+                  {% if 'rgb_color' in light_control_on %}
+                    {% set data.d = dict(data.d, rgb_color=light_on_rgb_color) %}
+                  {% endif %}
+                  {% if 'transition' in light_control_on %}
+                    {% set data.d = dict(data.d, transition=(light_on_transition | float)) %}
+                  {% endif %}
+                  {{ data.d }}
               - delay:
                   seconds: "{{ settle_seconds }}"
               - action: light.turn_on
                 target:
                   entity_id: !input lights
-                data:
-                  brightness_pct: 100
-                  transition: 0
+                data: >
+                  {% set data = namespace(d={}) %}
+                  {% if 'brightness' in light_control_on %}
+                    {% set data.d = dict(data.d, brightness_pct=(light_on_brightness | int)) %}
+                  {% endif %}
+                  {% if 'color_temp_kelvin' in light_control_on %}
+                    {% set data.d = dict(data.d, color_temp_kelvin=(light_on_color_temp | int)) %}
+                  {% endif %}
+                  {% if 'rgb_color' in light_control_on %}
+                    {% set data.d = dict(data.d, rgb_color=light_on_rgb_color) %}
+                  {% endif %}
+                  {{ data.d }}
 
-      # RELEASE AFTER A HOLD: the restart already stopped the sweep loop, so
-      # just leave the lights where they are.
+      # RELEASE AFTER A HOLD: leave the lights where they are
       - conditions:
           - condition: trigger
             id: long_release
         sequence:
-          # Releasing mid-blink would restart the automation while the LED is
-          # briefly on, so put the LED back to match the lights.
           - if:
               - condition: template
                 value_template: "{{ led_switches | count > 0 }}"
@@ -367,8 +450,7 @@ actions:
         sequence:
           - variables:
               hold_is_on: "{{ is_state(bypass_hold_entity, 'on') }}"
-              # Where the sweep starts, and which way it first heads.
-              start_pct: "{{ (min_pct if lights_on else 100) if hold_mode == 'requested' else light_pct }}"
+              start_pct: "{{ (min_pct if lights_on else (light_on_brightness | int)) if hold_mode == 'requested' else light_pct }}"
               going_up: >
                 {% if hold_mode == 'requested' %}
                   {{ lights_on }}
@@ -376,10 +458,7 @@ actions:
                   {{ (not lights_on) or (light_pct < 50) or (hold_is_on and light_pct < 100) }}
                 {% endif %}
               full: "{{ 100 - min_pct }}"
-              # Distance from the start to the first end of the sweep
               first_leg: "{{ [ ((100 - start_pct) if going_up else (start_pct - min_pct)), 0 ] | max }}"
-          # Switch the HOLD bypass on first so the sensor light automation never
-          # gets a gap, then clear the other two.
           - action: homeassistant.turn_on
             target:
               entity_id: !input bypass_hold
@@ -388,8 +467,6 @@ actions:
               entity_id:
                 - !input bypass_on
                 - !input bypass_off
-          # "As requested" jumps to the starting end first (this also turns the
-          # lights on if they were off).
           - if:
               - condition: template
                 value_template: "{{ hold_mode == 'requested' }}"
@@ -397,22 +474,23 @@ actions:
               - action: light.turn_on
                 target:
                   entity_id: !input lights
-                data:
-                  brightness_pct: "{{ start_pct }}"
-                  transition: 0.2
+                data: >
+                  {% set data = namespace(d={'brightness_pct': (start_pct | int), 'transition': 0.2}) %}
+                  {% if 'color_temp_kelvin' in light_control_on %}
+                    {% set data.d = dict(data.d, color_temp_kelvin=(light_on_color_temp | int)) %}
+                  {% endif %}
+                  {% if 'rgb_color' in light_control_on %}
+                    {% set data.d = dict(data.d, rgb_color=light_on_rgb_color) %}
+                  {% endif %}
+                  {{ data.d }}
               - delay:
                   milliseconds: 300
-          # Keep sweeping while the button is still in the long press state.
-          # Releasing also restarts this automation, which stops the loop at
-          # once; the check here is a backstop if the release is ever missed.
           - repeat:
               while:
                 - condition: template
                   value_template: "{{ is_state(trigger.entity_id, long_press_state) }}"
               sequence:
                 - variables:
-                    # Distance travelled so far, folded into a triangle wave:
-                    # finish the first leg, then bounce between min and 100.
                     d: "{{ step_pct * repeat.index }}"
                     target_pct: >
                       {% if d <= first_leg %}
@@ -426,8 +504,6 @@ actions:
                         {% endif %}
                       {% endif %}
                       {{ [ [p, 100] | min, min_pct ] | max | round(0) | int }}
-                    # Which leg of the sweep this step and the previous step
-                    # are on. A change means the sweep just reversed.
                     leg: >
                       {{ -1 if d <= first_leg else (((d - first_leg) / full) | round(0, 'ceil') | int) - 1 }}
                     prev_leg: >
@@ -440,8 +516,6 @@ actions:
                   data:
                     brightness_pct: "{{ target_pct }}"
                     transition: "{{ step_interval }}"
-                # Blink the indicator LED (normally off while the lights are
-                # on) when the sweep reverses
                 - if:
                     - condition: template
                       value_template: "{{ turned and (led_switches | count > 0) }}"
