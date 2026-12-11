@@ -1,24 +1,27 @@
 blueprint:
-  name: Closet, Pantry, and Cupboard Lighting
+  name: Closet, Pantry, and Cupboard Lighting (with Turn-On Conditions)
   description: >
-    # 🚪 Closet, Pantry, and Cupboard Lighting
+    # 🗄️ Closet, Pantry, and Cupboard Lighting
     
-    **Version: 1.4**
+    **Version: 1.4 + Custom Conditions**
     
     
-    'Open Sesame'🪄 Lighting Magic! 💡🚪
+    'Open Sesame'🪄Lighting Magic! 💡🗄️
 
 
-    **If you like my blueprints, and would like to show your support or just say thank you?** [Click Here](https://www.paypal.com/donate/?hosted_button_id=WAZS3QSDTPGA8) 🙂
+    **If you like my blueprints, and would like to show your support or just say thank you?** [Click Here](https://www.paypal.com/donate/?hosted_button_id=WAZS3QSDTPGA8) 🎁
 
     
     <details>
-    <summary><b>The Automation Process:</b> 👈</summary>
+    <summary><b>The Automation Process:</b> ⚡</summary>
 
     
       - **Trigger:**
         - The trigger sensor is specifically designed to integrate seamlessly with a door contact sensor but you can choose any [binary sensors](https://www.home-assistant.io/integrations/binary_sensor/) to trigger the automation.
         - When activated, a trigger sensor such as a door contact sensor will turn ON the lights and switches.
+
+      - **Conditions (Turn-On Gate):**
+        - Optionally require conditions such as the sun being down (`below_horizon`), sun elevation between a min and max angle, a time range, or specific entities being in a target state before turning lights ON.
 
       - **Light - Switches:**
           - Enter any lights or switches that will be activated by the trigger sensor/s.
@@ -121,6 +124,83 @@ blueprint:
               filter:
                 domain:
                   - binary_sensor
+    condition_settings:
+      name: "Turn-On Conditions (Optional)"
+      icon: mdi:weather-sunset
+      collapsed: true
+      input:
+        include_conditions:
+          name: Use Turn-On Conditions
+          description: Enable custom conditions that must be met before turning lights or switches ON. Turn-off and timer cleanup actions still run normally.
+          default: disable_conditions
+          selector:
+            select:
+              options:
+                - label: Enable conditions
+                  value: "enable_conditions"
+                - label: Disable conditions
+                  value: "disable_conditions"
+        condition_types:
+          name: Condition Types (When Enabled)
+          description: Select one or more conditions. All selected condition types must be true for lights to turn ON.
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Sun is down (below_horizon)
+                  value: "sun_below_horizon"
+                - label: Sun elevation within range (Min to Max)
+                  value: "sun_elevation_range"
+                - label: Time window (Start to End)
+                  value: "time_range"
+                - label: Entity state match
+                  value: "entity_state"
+        sun_min_elevation:
+          name: Sun Minimum Elevation
+          description: Minimum sun elevation in degrees (negative values are below the horizon, e.g., -12).
+          default: -90
+          selector:
+            number:
+              min: -90
+              max: 90
+              step: 0.5
+              unit_of_measurement: degrees
+        sun_max_elevation:
+          name: Sun Maximum Elevation
+          description: Maximum sun elevation in degrees (e.g., 0 for horizon or -2 for dusk/dawn).
+          default: 0
+          selector:
+            number:
+              min: -90
+              max: 90
+              step: 0.5
+              unit_of_measurement: degrees
+        condition_after_time:
+          name: Condition - Start Time
+          description: Earliest time of day for the Time window condition (HH:MM:SS).
+          default: "00:00:00"
+          selector:
+            time:
+        condition_before_time:
+          name: Condition - End Time
+          description: Latest time of day for the Time window condition (HH:MM:SS). Supports crossing midnight.
+          default: "00:00:00"
+          selector:
+            time:
+        condition_entities:
+          name: Condition - Entities
+          description: Entities to check when using the Entity state match condition.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        condition_entity_state_required:
+          name: Condition - Required Entity State
+          description: State that selected condition entities must be in (for example, on, off, home, not_home).
+          default: "on"
+          selector:
+            text:
     lights:
       name: "Lights *"
       icon: mdi:lightbulb-outline
@@ -243,78 +323,6 @@ blueprint:
           default: [255, 255, 255, 255, 255]
           selector:
             object:
-    activation_conditions_settings:
-      name: "Activation Conditions"
-      icon: mdi:shield-check-outline
-      collapsed: true
-      input:
-        activation_conditions:
-          name: Enable Activation Conditions (Optional)
-          description: Select any conditions that must be met before the blueprint turns lights or switches ON. All selected conditions must be true. Leave empty to preserve the original behaviour. These conditions do not prevent lights from turning OFF.
-          default: []
-          selector:
-            select:
-              multiple: true
-              options:
-                - label: Sun is below the horizon
-                  value: "sun_below_horizon"
-                - label: Sun elevation is below a threshold
-                  value: "sun_elevation_below_enabled"
-                - label: Sun elevation is above a threshold
-                  value: "sun_elevation_above_enabled"
-                - label: Time window
-                  value: "time_enabled"
-                - label: Entity state
-                  value: "entity_state_enabled"
-        activation_sun_elevation_below:
-          name: Sun Elevation - Maximum
-          description: Activation is allowed only when the sun elevation is below this value.
-          default: 0
-          selector:
-            number:
-              min: -90
-              max: 90
-              step: 0.5
-              unit_of_measurement: degrees
-        activation_sun_elevation_above:
-          name: Sun Elevation - Minimum
-          description: Activation is allowed only when the sun elevation is above this value.
-          default: 0
-          selector:
-            number:
-              min: -90
-              max: 90
-              step: 0.5
-              unit_of_measurement: degrees
-        activation_after_time:
-          name: Activation Time - Start
-          description: Start of the allowed activation window. Supports windows that cross midnight.
-          default: "00:00:00"
-          selector:
-            time:
-        activation_before_time:
-          name: Activation Time - End
-          description: End of the allowed activation window. Supports windows that cross midnight.
-          default: "23:59:59"
-          selector:
-            time:
-        activation_entity_state:
-          name: Activation - Entity State
-          description: Select one or more entities. Every selected entity must match the state selected below.
-          default: []
-          selector:
-            entity:
-              multiple: true
-        activation_entity_state_value:
-          name: Activation - Required Entity State
-          default: "on"
-          selector:
-            select:
-              options:
-                - label: "On"
-                  value: "on"
-                - label: "Off"
-                  value: "off"
     night_lights_trigger_settings:
       name: "Night Lights Settings"
       icon: mdi:weather-night
@@ -553,6 +561,14 @@ variables:
   timer: !input timer
   include_motion_trigger: !input include_motion_trigger
   motion_trigger: !input motion_trigger
+  include_conditions: !input include_conditions
+  condition_types: !input condition_types
+  sun_min_elevation: !input sun_min_elevation
+  sun_max_elevation: !input sun_max_elevation
+  condition_after_time: !input condition_after_time
+  condition_before_time: !input condition_before_time
+  condition_entities: !input condition_entities
+  condition_entity_state_required: !input condition_entity_state_required
   light_switch: !input light_switch
   include_light_control: !input include_light_control
   light_brightness: !input light_brightness
@@ -563,41 +579,6 @@ variables:
   light_rgb_colour: !input light_rgb_colour
   light_rgbw_colour: !input light_rgbw_colour
   light_rgbww_colour: !input light_rgbww_colour
-  activation_conditions: !input activation_conditions
-  activation_sun_elevation_below: !input activation_sun_elevation_below
-  activation_sun_elevation_above: !input activation_sun_elevation_above
-  activation_after_time: !input activation_after_time
-  activation_before_time: !input activation_before_time
-  activation_entity_state: !input activation_entity_state
-  activation_entity_state_value: !input activation_entity_state_value
-  activation_conditions_met: >-
-    {{
-      ('sun_below_horizon' not in activation_conditions or is_state('sun.sun', 'below_horizon'))
-      and
-      ('sun_elevation_below_enabled' not in activation_conditions or
-        ((state_attr('sun.sun', 'elevation') | float(999)) < (activation_sun_elevation_below | float(0))))
-      and
-      ('sun_elevation_above_enabled' not in activation_conditions or
-        ((state_attr('sun.sun', 'elevation') | float(-999)) > (activation_sun_elevation_above | float(0))))
-      and
-      ('time_enabled' not in activation_conditions or
-        (
-          (activation_after_time <= activation_before_time
-            and now().strftime('%H:%M:%S') >= activation_after_time
-            and now().strftime('%H:%M:%S') <= activation_before_time)
-          or
-          (activation_after_time > activation_before_time
-            and
-            (now().strftime('%H:%M:%S') >= activation_after_time
-              or now().strftime('%H:%M:%S') <= activation_before_time))
-        ))
-      and
-      ('entity_state_enabled' not in activation_conditions or
-        ((activation_entity_state | count > 0)
-          and (expand(activation_entity_state)
-            | selectattr('state', 'ne', activation_entity_state_value)
-            | list | count == 0)))
-    }}
   include_night_lights: !input include_night_lights
   night_lights_conditions: !input night_lights_conditions
   night_lights_entity_state: !input night_lights_entity_state
@@ -617,6 +598,49 @@ variables:
   night_light_rgb_colour: !input night_light_rgb_colour
   night_light_rgbw_colour: !input night_light_rgbw_colour
   night_light_rgbww_colour: !input night_light_rgbww_colour
+
+# Evaluate whether custom turn-on conditions are satisfied
+
+  turn_on_allowed: >-
+    {% if include_conditions != 'enable_conditions' %}
+      true
+    {% else %}
+      {% set ns = namespace(ok=true) %}
+      {% if 'sun_below_horizon' in condition_types %}
+        {% if not is_state('sun.sun', 'below_horizon') %}
+          {% set ns.ok = false %}
+        {% endif %}
+      {% endif %}
+      {% if 'sun_elevation_range' in condition_types %}
+        {% set elev = state_attr('sun.sun', 'elevation') | float(-999) %}
+        {% set min_e = sun_min_elevation | float(-90) %}
+        {% set max_e = sun_max_elevation | float(90) %}
+        {% if elev < min_e or elev > max_e %}
+          {% set ns.ok = false %}
+        {% endif %}
+      {% endif %}
+      {% if 'time_range' in condition_types %}
+        {% set now_t = now().strftime('%H:%M:%S') %}
+        {% set after_t = condition_after_time | string %}
+        {% set before_t = condition_before_time | string %}
+        {% if after_t <= before_t %}
+          {% if not (after_t <= now_t <= before_t) %}
+            {% set ns.ok = false %}
+          {% endif %}
+        {% else %}
+          {% if not (now_t >= after_t or now_t <= before_t) %}
+            {% set ns.ok = false %}
+          {% endif %}
+        {% endif %}
+      {% endif %}
+      {% if 'entity_state' in condition_types %}
+        {% set ents = expand(condition_entities) | list %}
+        {% if ents | count == 0 or (ents | rejectattr('state', 'eq', condition_entity_state_required) | list | count > 0) %}
+          {% set ns.ok = false %}
+        {% endif %}
+      {% endif %}
+      {{ ns.ok }}
+    {% endif %}
 
 # Split domains for light switch targets and check the entities are OFF
 
@@ -824,6 +848,7 @@ condition:
         conditions:
           - condition: trigger
             id: 't0'
+          - "{{ turn_on_allowed }}"
           - condition: state
             entity_id: !input trigger_entity
             match: any
@@ -841,6 +866,7 @@ condition:
         conditions:
           - condition: trigger
             id: 't1'
+          - "{{ turn_on_allowed }}"
           - condition: state
             entity_id: !input trigger_entity
             match: any
@@ -864,6 +890,7 @@ condition:
         conditions:
           - condition: trigger
             id: 't3'
+          - "{{ turn_on_allowed }}"
           - "{{include_motion_trigger == 'enable_motion_trigger'}}"
           - condition: state
             entity_id: !input trigger_entity
@@ -873,6 +900,7 @@ condition:
         conditions:
           - condition: trigger
             id: 't4'
+          - "{{ turn_on_allowed }}"
           - "{{include_motion_trigger == 'enable_motion_trigger'}}"
           - condition: state
             entity_id: !input trigger_entity
@@ -1058,7 +1086,7 @@ action:
                     - 't5'
                     - 't6'
                     - 't7'
-                - "{{ activation_conditions_met }}"
+                - "{{ turn_on_allowed }}"
               sequence:
                 - alias: "Turn ON the lights"
                   service: light.turn_on
@@ -1148,7 +1176,7 @@ action:
                   id: 
                     - "t1"
                     - "t3"
-                - "{{ activation_conditions_met }}"
+                - "{{ turn_on_allowed }}"
               sequence:
                 - alias: "Turn ON the lights"
                   service: light.turn_on
@@ -1186,19 +1214,15 @@ action:
                         state: 'on'
                       - "{{ (expand(night_lights.entity_id) | selectattr('state', '==', 'on') | list | count > 0) }}"
                     sequence:
-                      - choose:
-                          - conditions:
-                              - "{{ activation_conditions_met }}"
-                            sequence:
-                              - alias: "Turn ON the lights"
-                                service: light.turn_on
-                                target:
-                                  entity_id: "{{ night_light_entities_off }}"
-                                data: "{{ night_light_data }}"
-                              - alias: "Turn on the switches"
-                                service: switch.turn_on
-                                target:
-                                  entity_id: "{{ night_switch_entities_off }}"
+                      - alias: "Turn ON the lights"
+                        service: light.turn_on
+                        target:
+                          entity_id: "{{ night_light_entities_off }}"
+                        data: "{{ night_light_data }}"
+                      - alias: "Turn on the switches"
+                        service: switch.turn_on
+                        target:
+                          entity_id: "{{ night_switch_entities_off }}"
                       - choose:
                         - alias: "If night_timer is disabled"
                           conditions:
@@ -1253,7 +1277,7 @@ action:
                       - condition: state
                         entity_id: !input motion_trigger
                         state: 'on'
-                      - "{{ activation_conditions_met }}"
+                      - "{{ turn_on_allowed }}"
                     sequence:
                       - alias: "Turn ON the lights"
                         service: light.turn_on
@@ -1365,7 +1389,7 @@ action:
                 - 't8'
                 - 't9'
                 - 't10'
-            - "{{ activation_conditions_met }}"
+            - "{{ turn_on_allowed }}"
           sequence:
             - alias: "Turn ON the lights"
               service: light.turn_on
@@ -1455,7 +1479,7 @@ action:
               id: 
                 - "t1"
                 - "t3"
-            - "{{ activation_conditions_met }}"
+            - "{{ turn_on_allowed }}"
           sequence:
             - alias: "Turn ON the lights"
               service: light.turn_on
@@ -1493,19 +1517,15 @@ action:
                     state: 'on'
                   - "{{ (expand(light_switch.entity_id) | selectattr('state', '==', 'on') | list | count > 0) }}"
                 sequence:
-                  - choose:
-                      - conditions:
-                          - "{{ activation_conditions_met }}"
-                        sequence:
-                          - alias: "Turn ON the lights"
-                            service: light.turn_on
-                            target:
-                              entity_id: "{{ light_entities_off }}"
-                            data: "{{ light_data }}"
-                          - alias: "Turn on the switches"
-                            service: switch.turn_on
-                            target:
-                              entity_id: "{{ switch_entities_off }}"
+                  - alias: "Turn ON the lights"
+                    service: light.turn_on
+                    target:
+                      entity_id: "{{ light_entities_off }}"
+                    data: "{{ light_data }}"
+                  - alias: "Turn on the switches"
+                    service: switch.turn_on
+                    target:
+                      entity_id: "{{ switch_entities_off }}"
                   - choose:
                     - alias: "If timer is disabled"
                       conditions:
@@ -1560,7 +1580,7 @@ action:
                   - condition: state
                     entity_id: !input motion_trigger
                     state: 'on'
-                  - "{{ activation_conditions_met }}"
+                  - "{{ turn_on_allowed }}"
                 sequence:
                   - alias: "Turn ON the lights"
                     service: light.turn_on
