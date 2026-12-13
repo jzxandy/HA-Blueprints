@@ -34,6 +34,11 @@ Use buttons to override a sensor light automation through bypass ON, OFF and HOL
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2Fbypass_button_control_dimming.yaml)
 
+### Bypass button control with dimming v2 (NO DOOR SENSORS)
+Use buttons to override a sensor light automation through bypass HOLD STATE helper only. Holding long press dims or brightens lights.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjzxandy%2FHA-Blueprints%2Fblob%2Fmain%2Fbypass_button_control_no_door_sensors.yaml)
+
 ### Bypass door/cover control
 Use sensors to override a sensor light automation through a bypass ON helper. Configurable delay once the sensors return to their "closed" state.
 
