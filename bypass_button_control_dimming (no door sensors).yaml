@@ -1,0 +1,465 @@
+blueprint:
+  name: Button bypass with dimming (single keep-state bypass)
+  author: jzxandy
+  description: |
+    Use one or more buttons to take manual control of lights that are also
+    run by the Smart Light (Sensor Light) automation, like a wall switch with
+    hold-to-dim.
+
+    **How it avoids fighting the sensor light**
+    - One helper only. Point the sensor light blueprint's
+      "Bypass Switch - Keep the Lights Current State" (option 3) at the same
+      helper, enable only bypass option 3, and enable only Auto OFF option C
+      with your delay (for example 60 minutes). Leave the ON and OFF bypass
+      fields empty.
+    - On any tap or hold, this blueprint turns the helper ON first, waits a
+      short settle delay, and only then changes the lights. The sensor light
+      stops touching the lights as soon as the helper is on, so this blueprint
+      is the only thing controlling them.
+    - If the helper is already on, it is not touched again and no delay is added.
+    - The sensor light blueprint clears the helper after its Auto OFF delay and
+      returns to normal operation. This blueprint never clears it.
+
+    **Tap**
+    - Lights on (at or above the dim threshold, if one is set) -> OFF.
+    - Lights off, or on but below the dim threshold -> ON using the Light
+      Control ON settings.
+
+    **Hold**
+    - The lights sweep between the minimum brightness and 100% for as long as
+      you keep holding, bouncing at each end. Releasing leaves them where they
+      are.
+  domain: automation
+  input:
+    buttons:
+      name: Button state entities
+      description: One or more entities whose state goes released -> press -> long press.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: sensor
+              integration: mqtt
+    press_state:
+      name: Pressed state
+      description: State while the button is held down (before it becomes a long press).
+      default: press
+      selector:
+        text:
+    released_state:
+      name: Released state
+      description: Resting state of the button.
+      default: released
+      selector:
+        text:
+    long_press_state:
+      name: Long press state
+      description: State once the button has been held long enough.
+      default: long_press
+      selector:
+        text:
+    bypass:
+      name: Bypass helper (keep current state)
+      description: >
+        Helper used by the Smart Light automation as "Bypass Switch - Keep the
+        Lights Current State". It is turned on by this blueprint and cleared by
+        the Smart Light automation's Auto OFF.
+      selector:
+        entity:
+          filter:
+            - domain: input_boolean
+    bypass_settle_seconds:
+      name: Delay after turning the bypass on
+      description: >
+        How long to wait after the bypass helper turns on before changing the
+        lights, so the sensor light automation has stopped before the lights
+        move. Only applied when the helper was off. Raise it if the lights
+        still jump after a press.
+      default: 0.1
+      selector:
+        number:
+          min: 0
+          max: 2
+          step: 0.05
+          unit_of_measurement: seconds
+          mode: slider
+    lights:
+      name: Lights
+      description: >
+        The lights this button controls (the same lights the Smart Light
+        automation switches). Brightness is read from whichever of them is on.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+    light_control_on:
+      name: Light Control - Turn ON options
+      description: >
+        Select which light attributes to apply when this blueprint turns lights ON.
+        Leave options unchecked to keep existing light colour/temp behaviour.
+      default:
+        - brightness
+        - transition
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Brightness
+              value: brightness
+            - label: Colour Temperature (Kelvin)
+              value: color_temp_kelvin
+            - label: RGB Colour
+              value: rgb_color
+            - label: Transition ON
+              value: transition
+    light_on_brightness:
+      name: Light Control - Brightness ON
+      description: Brightness percentage when turning the lights ON via tap.
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: slider
+    light_on_color_temp:
+      name: Light Control - Colour Temperature ON
+      description: Colour temperature in Kelvin when turning the lights ON.
+      default: 3000
+      selector:
+        number:
+          min: 1500
+          max: 6500
+          step: 50
+          unit_of_measurement: K
+          mode: slider
+    light_on_rgb_color:
+      name: Light Control - RGB Colour ON
+      description: RGB colour [R, G, B] when turning the lights ON (if RGB Colour is selected above).
+      default:
+        - 255
+        - 255
+        - 255
+      selector:
+        color_rgb:
+    light_on_transition:
+      name: Light Control - Transition ON
+      description: Fade time in seconds when turning the lights ON via tap.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 0.5
+          unit_of_measurement: seconds
+          mode: slider
+    light_control_off:
+      name: Light Control - Turn OFF options
+      description: Select which options to apply when this blueprint turns lights OFF.
+      default:
+        - transition
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Transition OFF
+              value: transition
+    light_off_transition:
+      name: Light Control - Transition OFF
+      description: Fade time in seconds when turning the lights OFF via tap.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 0.5
+          unit_of_measurement: seconds
+          mode: slider
+    dim_threshold:
+      name: Dim threshold
+      description: >
+        A tap turns lights that are below this brightness fully ON instead of
+        off. Set to 0 to turn this off, so a tap always switches a lit light
+        off. Useful if the sensor light's night level is low and you want a tap
+        to bring the lights up instead of off.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 80
+          step: 5
+          unit_of_measurement: "%"
+          mode: slider
+    hold_mode:
+      name: Hold behaviour
+      description: >
+        "As requested" starts a hold from the opposite end of what a tap would
+        do: lights off -> jump to 100% and sweep down; lights on -> jump to the
+        minimum and sweep up.
+        "Wall dimmer" starts from the current brightness: lights off or dim ->
+        sweep up, otherwise sweep down.
+      default: classic
+      selector:
+        select:
+          mode: list
+          options:
+            - label: "As requested (off: 100% then down, on: minimum then up)"
+              value: requested
+            - label: "Wall dimmer (start from the current brightness)"
+              value: classic
+    hold_extra_delay:
+      name: Extra delay before dimming
+      description: >
+        Extra wait after the button reports a long press before the sweep
+        starts. Leave at 0 to start as soon as the button reports the long
+        press.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 5
+          step: 0.1
+          unit_of_measurement: seconds
+          mode: slider
+    dim_sweep_time:
+      name: Full sweep time
+      description: How long a full 0% to 100% (or 100% to 0%) sweep takes.
+      default: 8
+      selector:
+        number:
+          min: 2
+          max: 30
+          step: 1
+          unit_of_measurement: seconds
+          mode: slider
+    min_brightness:
+      name: Minimum brightness
+      description: Dimming stops at this brightness (never turns the lights fully off).
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 50
+          step: 1
+          unit_of_measurement: "%"
+          mode: slider
+    step_interval:
+      name: Dimming step interval
+      description: >
+        Time between brightness steps while sweeping. Raise it if your lights
+        or Zigbee network get choppy while dimming.
+      default: 0.5
+      selector:
+        number:
+          min: 0.25
+          max: 2
+          step: 0.25
+          unit_of_measurement: seconds
+          mode: slider
+    led_switches:
+      name: Indicator LED switches (optional)
+      description: >
+        Switches that drive the button's indicator LED. They blink on and off
+        once each time the sweep reverses at the top or bottom. Use them with
+        the Button LED locator blueprint, which keeps the LED on while the
+        lights are off and off while they are on.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: switch
+
+mode: restart
+
+variables:
+  lights: !input lights
+  led_switches: !input led_switches
+  light_control_on: !input light_control_on
+  light_on_brightness: !input light_on_brightness
+  light_on_color_temp: !input light_on_color_temp
+  light_on_rgb_color: !input light_on_rgb_color
+  light_on_transition: !input light_on_transition
+  light_control_off: !input light_control_off
+  light_off_transition: !input light_off_transition
+  dim_threshold: !input dim_threshold
+  hold_mode: !input hold_mode
+  min_pct: !input min_brightness
+  sweep_time: !input dim_sweep_time
+  step_interval: !input step_interval
+  bypass_settle_seconds: !input bypass_settle_seconds
+  long_press_state: !input long_press_state
+  step_pct: "{{ 100 / (sweep_time / step_interval) }}"
+  lights_on: "{{ lights | select('is_state', 'on') | list | count > 0 }}"
+  light_pct: >
+    {% set ns = namespace(top=0) %}
+    {% for l in lights if is_state(l, 'on') %}
+      {% set b = (state_attr(l, 'brightness') | int(255)) / 255 * 100 %}
+      {% if b > ns.top %}{% set ns.top = b %}{% endif %}
+    {% endfor %}
+    {{ ns.top | round(0) | int }}
+
+triggers:
+  - trigger: state
+    entity_id: !input buttons
+    from: !input press_state
+    to: !input released_state
+    id: tap
+  - trigger: state
+    entity_id: !input buttons
+    from: !input long_press_state
+    to: !input released_state
+    id: long_release
+  - trigger: state
+    entity_id: !input buttons
+    from: !input press_state
+    to: !input long_press_state
+    for:
+      seconds: !input hold_extra_delay
+    id: hold
+
+actions:
+  # Take over from the sensor light first. Only when the helper is off, so a
+  # press while it is already on has no extra delay.
+  - if:
+      - condition: trigger
+        id:
+          - tap
+          - hold
+      - condition: state
+        entity_id: !input bypass
+        state: "off"
+    then:
+      - action: homeassistant.turn_on
+        target:
+          entity_id: !input bypass
+      - delay:
+          seconds: "{{ bypass_settle_seconds }}"
+
+  - choose:
+      # TAP: toggle based on what the lights were doing when the button was pressed
+      - conditions:
+          - condition: trigger
+            id: tap
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ lights_on and (dim_threshold == 0 or light_pct >= dim_threshold) }}"
+                sequence:
+                  - action: light.turn_off
+                    target:
+                      entity_id: !input lights
+                    data: >
+                      {% set data = namespace(d={}) %}
+                      {% if 'transition' in light_control_off %}
+                        {% set data.d = dict(data.d, transition=(light_off_transition | float)) %}
+                      {% endif %}
+                      {{ data.d }}
+            default:
+              - action: light.turn_on
+                target:
+                  entity_id: !input lights
+                data: >
+                  {% set data = namespace(d={}) %}
+                  {% if 'brightness' in light_control_on %}
+                    {% set data.d = dict(data.d, brightness_pct=(light_on_brightness | int)) %}
+                  {% endif %}
+                  {% if 'color_temp_kelvin' in light_control_on %}
+                    {% set data.d = dict(data.d, color_temp_kelvin=(light_on_color_temp | int)) %}
+                  {% endif %}
+                  {% if 'rgb_color' in light_control_on %}
+                    {% set data.d = dict(data.d, rgb_color=light_on_rgb_color) %}
+                  {% endif %}
+                  {% if 'transition' in light_control_on %}
+                    {% set data.d = dict(data.d, transition=(light_on_transition | float)) %}
+                  {% endif %}
+                  {{ data.d }}
+
+      # RELEASE AFTER A HOLD: restart mode stops the sweep, lights stay where they are
+      - conditions:
+          - condition: trigger
+            id: long_release
+        sequence:
+          - stop: "Released after a hold, leaving the lights at their current brightness"
+
+      # HOLD: sweep up and down until released
+      - conditions:
+          - condition: trigger
+            id: hold
+        sequence:
+          - variables:
+              start_pct: "{{ (min_pct if lights_on else (light_on_brightness | int)) if hold_mode == 'requested' else light_pct }}"
+              going_up: >
+                {% if hold_mode == 'requested' %}
+                  {{ lights_on }}
+                {% else %}
+                  {{ (not lights_on) or (light_pct < 50) }}
+                {% endif %}
+              full: "{{ 100 - min_pct }}"
+              first_leg: "{{ [ ((100 - start_pct) if going_up else (start_pct - min_pct)), 0 ] | max }}"
+          - if:
+              - condition: template
+                value_template: "{{ hold_mode == 'requested' }}"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: !input lights
+                data: >
+                  {% set data = namespace(d={'brightness_pct': (start_pct | int), 'transition': 0.2}) %}
+                  {% if 'color_temp_kelvin' in light_control_on %}
+                    {% set data.d = dict(data.d, color_temp_kelvin=(light_on_color_temp | int)) %}
+                  {% endif %}
+                  {% if 'rgb_color' in light_control_on %}
+                    {% set data.d = dict(data.d, rgb_color=light_on_rgb_color) %}
+                  {% endif %}
+                  {{ data.d }}
+              - delay:
+                  milliseconds: 300
+          - repeat:
+              while:
+                - condition: template
+                  value_template: "{{ is_state(trigger.entity_id, long_press_state) }}"
+              sequence:
+                - variables:
+                    d: "{{ step_pct * repeat.index }}"
+                    target_pct: >
+                      {% if d <= first_leg %}
+                        {% set p = (start_pct + d) if going_up else (start_pct - d) %}
+                      {% else %}
+                        {% set m = (d - first_leg) % (2 * full) %}
+                        {% if going_up %}
+                          {% set p = (100 - m) if m <= full else (min_pct + (m - full)) %}
+                        {% else %}
+                          {% set p = (min_pct + m) if m <= full else (100 - (m - full)) %}
+                        {% endif %}
+                      {% endif %}
+                      {{ [ [p, 100] | min, min_pct ] | max | round(0) | int }}
+                    leg: >
+                      {{ -1 if d <= first_leg else (((d - first_leg) / full) | round(0, 'ceil') | int) - 1 }}
+                    prev_leg: >
+                      {% set dp = d - step_pct %}
+                      {{ -1 if dp <= first_leg else (((dp - first_leg) / full) | round(0, 'ceil') | int) - 1 }}
+                    turned: "{{ leg != prev_leg }}"
+                - action: light.turn_on
+                  target:
+                    entity_id: !input lights
+                  data:
+                    brightness_pct: "{{ target_pct }}"
+                    transition: "{{ step_interval }}"
+                - if:
+                    - condition: template
+                      value_template: "{{ turned and (led_switches | count > 0) }}"
+                  then:
+                    - action: homeassistant.turn_on
+                      target:
+                        entity_id: !input led_switches
+                    - delay:
+                        milliseconds: 150
+                    - action: homeassistant.turn_off
+                      target:
+                        entity_id: !input led_switches
+                - delay:
+                    seconds: "{{ step_interval }}"
